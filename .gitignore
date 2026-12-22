@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+server/.env
+server/users.json
+node_modules/
+server/node_modules/
+server/dist/
+server/logs/
+*.log
+packages/*.zip
+.DS_Store
+Thumbs.db

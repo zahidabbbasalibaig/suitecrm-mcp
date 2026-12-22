@@ -1,0 +1,11 @@
+{
+  "servers": {
+    "suitecrm": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/server/start.mjs"
+      ]
+    }
+  }
+}

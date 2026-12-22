@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "suitecrm": {
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/server/start.mjs"
+      ]
+    }
+  }
+}

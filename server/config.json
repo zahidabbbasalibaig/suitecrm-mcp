@@ -1,0 +1,13 @@
+{
+  "allowRead": true,
+  "allowCreate": true,
+  "allowUpdate": true,
+  "allowDelete": false,
+  "allowAdmin": false,
+  "allowSend": false,
+  "host": "127.0.0.1",
+  "port": 3100,
+  "pageSize": 20,
+  "maxPageSize": 100,
+  "rateLimitPerMinute": 120
+}
