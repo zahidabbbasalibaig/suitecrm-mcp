@@ -95,7 +95,7 @@ Package tools such as `crm_sales_day`, `crm_convert_lead`, and `crm_generate_pdf
 - An OAuth2 password-grant client in SuiteCRM
 - A dedicated SuiteCRM API user
 
-The SuiteCRM 7 package has been run against a live 7.15.3 instance. The SuiteCRM 8 package is in this repo and has not had the same live tool suite yet.
+The MCP talks to SuiteCRM over HTTP. `SUITECRM_URL` can be a local site or a live site. The SuiteCRM 7 package has been run against a 7.15.3 instance. The SuiteCRM 8 package is in this repo and has not had the same live tool suite yet.
 
 ## Layout
 
@@ -110,7 +110,7 @@ suitecrm-mcp/
   scripts/setup-local.php Local OAuth and mcp_api helper
 ```
 
-Keep this folder next to the SuiteCRM application folder if you use `scripts/setup-local.php`. That script looks for `config.php` beside it.
+`scripts/setup-local.php` is a local helper. Pass the SuiteCRM folder if this clone is not beside the CRM. A live CRM does not need that script.
 
 ## Features
 
@@ -302,7 +302,7 @@ With default flags and the package installed, 56 tools are visible. Delete, send
 
 ## Install
 
-Clone the repo, then set up SuiteCRM and the server:
+Clone the repo. Local CRM and live CRM use the same MCP. Only `SUITECRM_URL` changes.
 
 ```
 git clone https://github.com/zahidabbbasalibaig/suitecrm-mcp.git
@@ -313,29 +313,27 @@ Do not copy `server/.env` from another machine into git. Create it locally.
 
 ### 1. Create the API login
 
-On a local SuiteCRM tree, run:
+The MCP needs a password-grant OAuth client and a SuiteCRM API user on the target CRM, local or live.
+
+On a local SuiteCRM tree you can run the helper. Pass the CRM folder if this clone is not beside it:
 
 ```
-php suitecrm-mcp/scripts/setup-local.php
+php suitecrm-mcp/scripts/setup-local.php /path/to/SuiteCRM
 ```
 
-On this Windows install that is:
+Check `php -v` first. The helper needs PHP 8.2 or newer.
 
-```
-C:\wamp64\bin\php\php8.2.29\php.exe suitecrm-mcp/scripts/setup-local.php
-```
+The script creates OAuth keys if needed, a password-grant client named `SuiteCRM MCP`, user `mcp_api`, and `server/.env`. New `mcp_api` users are not administrators. If `mcp_api` already exists, the script leaves its admin flag as it is. It also resets that user's password, so re-run it only when you intend to replace `server/.env`.
 
-The script creates OAuth keys if needed, a password-grant client named `SuiteCRM MCP`, user `mcp_api`, and `server/.env`. New `mcp_api` users are not administrators. If `mcp_api` already exists, the script leaves its admin flag as it is.
+On a live CRM, create the OAuth client and API user in SuiteCRM Admin, then copy `server/.env.example` to `server/.env` and fill in the values. Set `SUITECRM_URL` to the live site URL. Create a password-grant client. Client credentials binds every call to one assigned CRM user, so this server leaves that grant unused.
 
-You can also create the OAuth client and API user in SuiteCRM Admin, then copy `server/.env.example` to `server/.env` and fill in the values. Create a password-grant client. Client credentials binds every call to one assigned CRM user, so this server leaves that grant unused.
-
-Give `mcp_api` only the module access the assistant needs. Turn on admin for that user only when `allowAdmin` will be true.
+Give the API user only the module access the assistant needs. Turn on admin for that user only when `allowAdmin` will be true.
 
 Do not commit `.env` or `server/users.json`.
 
 ### 2. Install the package
 
-Build the zips if needed:
+A GitHub clone does not include the zip files. Build them:
 
 ```
 cd suitecrm-mcp/server
@@ -346,6 +344,8 @@ npm run pack-packages
 Then in SuiteCRM: Admin, Module Loader, upload `packages/suitecrm7.zip` or `packages/suitecrm8.zip`. On SuiteCRM 8, install into the legacy Module Loader.
 
 If `custom/application/Ext/Api/V8/Config/routes.php` already exists, install keeps those routes and appends the MCP include.
+
+On a local tree you can also run `php suitecrm-mcp/scripts/install-local-package.php /path/to/SuiteCRM`.
 
 ### 3. Install dependencies
 
@@ -374,7 +374,7 @@ SuiteCRM still needs `server/.env`. Do not put CRM passwords in the MCP JSON.
 ### Before you start
 
 1. Install Node.js 20.3 or newer. Check with `node --version`.
-2. Create `server/.env` as in Install.
+2. Create `server/.env` as in Install. Set `SUITECRM_URL` to the local or live CRM.
 3. From the clone:
 
 ```

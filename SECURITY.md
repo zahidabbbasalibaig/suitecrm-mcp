@@ -48,7 +48,7 @@ The model is blocked from sending SQL, JDBC, or v4.1 `WHERE` strings. A free SQL
 
 Search uses V8 field filters. `crm_query` accepts JSON filters. The package compiles those filters with quoted values and an allowlist of stored fields. Operators are `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `like`, `in`, and `is_null`. Filter depth max is 3.
 
-The MCP process talks to SuiteCRM over HTTP.
+The MCP process talks to SuiteCRM over HTTP at `SUITECRM_URL`. That URL can be a local site or a live site.
 
 ## What this server refuses
 

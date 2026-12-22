@@ -8,6 +8,7 @@ import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { crm } from "./config.ts";
 import { runAs } from "./identity.ts";
 import { createServer } from "./mcp.ts";
+import { login } from "./suitecrm.ts";
 
 if (!crm.url || !crm.username || !crm.password || !crm.clientId || !crm.clientSecret) {
   console.error("SUITECRM_URL, SUITECRM_CLIENT_ID, SUITECRM_CLIENT_SECRET, SUITECRM_USERNAME, and SUITECRM_PASSWORD are required");
@@ -16,8 +17,14 @@ if (!crm.url || !crm.username || !crm.password || !crm.clientId || !crm.clientSe
 
 const loginUser = { username: crm.username, password: crm.password };
 
-// List tools even if SuiteCRM is briefly down. The first V8 call logs in.
-runAs(loginUser, () => {
+// Probe SuiteCRM when it is reachable so package tools can register.
+// If the CRM is down, still list the V8 tools. The first call logs in later.
+await runAs(loginUser, async () => {
+  try {
+    await login();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+  }
   serveStdio(createServer, {
     onerror: (error) => console.error(error.message),
   });

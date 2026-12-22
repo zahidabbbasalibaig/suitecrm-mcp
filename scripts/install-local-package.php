@@ -5,11 +5,19 @@
  */
 $src = realpath(__DIR__ . '/../packages/php');
 $crmRoot = null;
-foreach ([__DIR__ . '/../../SuiteCRM', __DIR__ . '/../../'] as $candidate) {
-    $resolved = realpath($candidate);
+$hint = $argv[1] ?? getenv('SUITECRM_ROOT') ?: '';
+if (is_string($hint) && $hint !== '') {
+    $resolved = realpath($hint);
     if ($resolved && file_exists($resolved . '/config.php')) {
         $crmRoot = $resolved;
-        break;
+    }
+} else {
+    foreach ([__DIR__ . '/../../SuiteCRM', __DIR__ . '/../../'] as $candidate) {
+        $resolved = realpath($candidate);
+        if ($resolved && file_exists($resolved . '/config.php')) {
+            $crmRoot = $resolved;
+            break;
+        }
     }
 }
 if ($crmRoot === null || $src === false) {
