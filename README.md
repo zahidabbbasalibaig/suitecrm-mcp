@@ -538,6 +538,12 @@ SQL, JDBC, and v4.1 `WHERE` strings are rejected. That is deliberate. See [SECUR
 
 Note attachments need the package. Download and upload are capped at 2 MB. Upload uses base64 and rejects extensions listed in SuiteCRM `upload_badext`.
 
+## MCP Registry
+
+Listed on the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.zahidabbbasalibaig/suitecrm-mcp`.
+
+The registry entry points at the GitHub release `.mcpb` bundle. Clone install with `npm run register` still works.
+
 ## Tests
 
 ```

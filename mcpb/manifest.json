@@ -1,0 +1,79 @@
+{
+  "manifest_version": "0.3",
+  "name": "suitecrm-mcp",
+  "display_name": "SuiteCRM MCP",
+  "version": "1.0.0",
+  "description": "SuiteCRM MCP for search, updates, pipeline, PDF, and admin tools.",
+  "author": {
+    "name": "Zahid Abbas Ali Baig",
+    "url": "https://github.com/zahidabbbasalibaig"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zahidabbbasalibaig/suitecrm-mcp.git"
+  },
+  "homepage": "https://github.com/zahidabbbasalibaig/suitecrm-mcp",
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "server/start.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/server/start.mjs"],
+      "env": {
+        "SUITECRM_URL": "${user_config.suitecrm_url}",
+        "SUITECRM_SERIES": "${user_config.suitecrm_series}",
+        "SUITECRM_CLIENT_ID": "${user_config.suitecrm_client_id}",
+        "SUITECRM_CLIENT_SECRET": "${user_config.suitecrm_client_secret}",
+        "SUITECRM_USERNAME": "${user_config.suitecrm_username}",
+        "SUITECRM_PASSWORD": "${user_config.suitecrm_password}"
+      }
+    }
+  },
+  "user_config": {
+    "suitecrm_url": {
+      "type": "string",
+      "title": "SuiteCRM URL",
+      "description": "Local or live SuiteCRM URL, no trailing slash.",
+      "required": true
+    },
+    "suitecrm_series": {
+      "type": "string",
+      "title": "SuiteCRM series",
+      "description": "7, 8, or auto.",
+      "default": "auto",
+      "required": false
+    },
+    "suitecrm_client_id": {
+      "type": "string",
+      "title": "OAuth client ID",
+      "description": "Password-grant OAuth2 client ID.",
+      "required": true
+    },
+    "suitecrm_client_secret": {
+      "type": "string",
+      "title": "OAuth client secret",
+      "description": "Password-grant OAuth2 client secret.",
+      "sensitive": true,
+      "required": true
+    },
+    "suitecrm_username": {
+      "type": "string",
+      "title": "SuiteCRM username",
+      "description": "API user the MCP logs in as.",
+      "required": true
+    },
+    "suitecrm_password": {
+      "type": "string",
+      "title": "SuiteCRM password",
+      "description": "Password for the API user.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "compatibility": {
+    "runtimes": {
+      "node": ">=20.3.0"
+    }
+  }
+}
