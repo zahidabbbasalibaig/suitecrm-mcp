@@ -1,6 +1,6 @@
 {
   "name": "suitecrm-mcp-server",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "MCP server for SuiteCRM 7 and 8. Stdio for Cursor and Claude; HTTP on localhost.",
   "type": "module",
   "engines": { "node": ">=20.3" },

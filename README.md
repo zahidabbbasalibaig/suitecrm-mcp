@@ -8,6 +8,8 @@ The MCP server lives outside SuiteCRM core. Job tools, structured queries, PDF, 
 
 Read [SECURITY.md](SECURITY.md) before pointing this at real users or a bind other than localhost.
 
+Administrators: follow [Admin setup](#admin-setup) to install the package, create the API login, and connect a client.
+
 ## Purpose
 
 A SuiteCRM site already has modules, fields, roles, and ACL. This MCP is the controlled door into that site:
@@ -92,16 +94,6 @@ Typical daily paths:
 
 Package tools such as `crm_instance_health`, `crm_sales_day`, `crm_convert_lead`, and `crm_generate_pdf` stay hidden until the Module Loader package is installed. Delete, send, and admin tools stay hidden until their flags are on.
 
-## What you need
-
-- SuiteCRM 7 with REST V8 enabled, or SuiteCRM 8 with the legacy API available
-- PHP 8.2 or newer for the setup script and the package
-- Node.js 20.3 or newer
-- An OAuth2 password-grant client in SuiteCRM
-- A dedicated SuiteCRM API user
-
-The MCP talks to SuiteCRM over HTTP. `SUITECRM_URL` can be a local site or a live site. The SuiteCRM 7 package has been run against a 7.15.3 instance. The SuiteCRM 8 package is in this repo and has not had the same live tool suite yet.
-
 ## Layout
 
 ```
@@ -117,6 +109,257 @@ suitecrm-mcp/
 
 `scripts/setup-local.php` is a local helper. Pass the SuiteCRM folder if this clone is not beside the CRM. A live CRM does not need that script.
 
+## Admin setup
+
+Follow these steps in order. Local CRM and live CRM use the same MCP server. `SUITECRM_URL` is the site the MCP calls.
+
+The SuiteCRM 7 package has been run against a 7.15.3 instance. The SuiteCRM 8 package is in this repo and has not had the same live tool suite yet.
+
+Checklist:
+
+1. Check prerequisites and clone the repo
+2. Run `npm install` in `server/`
+3. Create the OAuth client, API user, and `server/.env`
+4. Install the Module Loader package
+5. Register the MCP with Cursor, VS Code, or Claude Desktop
+6. Verify with `crm_whoami` and `crm_server_info`
+7. Start the HTTP gateway when a client needs it
+8. Turn flags on later, and add extra HTTP users if needed
+
+### 1. Check prerequisites
+
+- SuiteCRM 7 with REST V8, or SuiteCRM 8 with the legacy API
+- PHP 8.2 or newer. Check with `php -v`
+- Node.js 20.3 or newer. Check with `node --version`
+- A SuiteCRM administrator login
+- Access to the machine that will run Cursor, VS Code, Claude Desktop, or the HTTP gateway
+
+```
+git clone https://github.com/zahidabbbasalibaig/suitecrm-mcp.git
+cd suitecrm-mcp
+```
+
+Create `server/.env` on this machine. Keep `server/.env` and `server/users.json` out of git.
+
+### 2. Install Node packages
+
+```
+cd server
+npm install
+cd ..
+```
+
+Cursor, VS Code, and Claude Desktop start the stdio server themselves. `npm start` is for the optional HTTP gateway in step 7.
+
+### 3. Create the API login
+
+The MCP logs in with a password-grant OAuth2 client and a dedicated SuiteCRM user. Password grant logs in as that user, so SuiteCRM can apply that user's ACL.
+
+Give the API user the module access the assistant needs. Turn Administrator on for that user when `allowAdmin` will be true.
+
+#### Local CRM
+
+On a local SuiteCRM tree, run the helper. Pass the CRM folder if this clone is not beside it:
+
+```
+php scripts/setup-local.php /path/to/SuiteCRM
+```
+
+On Windows, a typical path is `C:\wamp64\www\SuiteCRM-7.15.3\SuiteCRM`.
+
+The helper creates V8 OAuth keys if needed, a password-grant client named `SuiteCRM MCP`, user `mcp_api`, and `server/.env`. New `mcp_api` users are regular users. If `mcp_api` already exists, the helper keeps its current admin flag and resets that user's password. Re-run the helper when you intend to replace `server/.env`.
+
+#### Live CRM
+
+These Admin screens are for SuiteCRM 7. On SuiteCRM 8, create a password-grant client and API user in the 8 admin UI, then fill `server/.env` the same way.
+
+1. Open the CRM in a browser and note the site URL. REST V8 lives under `/Api`. SuiteCRM creates `Api/V8/OAuth2/private.key` and `public.key` on the first token request if those files are missing. Use OAuth2 Clients and Tokens for this setup. The Admin page named OAuth Keys is for OAuth 1 consumer keys.
+2. Open Admin, then OAuth2 Clients and Tokens, then New Password Client.
+3. Name the client `SuiteCRM MCP`. Enter a secret and copy it now. SuiteCRM stores a hash and shows the secret only on this form. Mark the client confidential. Save. Copy the client id from the detail view.
+4. Create a dedicated user, for example `mcp_api`. Set a password. Assign roles for the modules the assistant should use.
+5. Copy the example env file, then fill in the values:
+
+Windows:
+
+```
+copy server\.env.example server\.env
+```
+
+macOS / Linux:
+
+```
+cp server/.env.example server/.env
+```
+
+```
+SUITECRM_URL=https://crm.example.com
+SUITECRM_SERIES=auto
+SUITECRM_CLIENT_ID=
+SUITECRM_CLIENT_SECRET=
+SUITECRM_USERNAME=mcp_api
+SUITECRM_PASSWORD=
+MCP_BEARER_TOKEN=
+```
+
+Use the site URL with no trailing slash. `SUITECRM_SERIES` can be `7`, `8`, or `auto`. Put a long random value in `MCP_BEARER_TOKEN` when you will use the HTTP gateway. Stdio clients use `server/.env` and skip that token.
+
+### 4. Install the Module Loader package
+
+Job tools, `crm_query`, PDF, mail, attachments, health, import/export, and admin tools need this package. Search, get, create, and update still work over V8 without it.
+
+A GitHub clone does not include the zip files. Build them, or download `suitecrm7.zip` or `suitecrm8.zip` from the [v1.2.0 release](https://github.com/zahidabbbasalibaig/suitecrm-mcp/releases/tag/v1.2.0):
+
+```
+cd server
+npm run pack-packages
+cd ..
+```
+
+In SuiteCRM: Admin, Module Loader, upload `packages/suitecrm7.zip` or `packages/suitecrm8.zip`. On SuiteCRM 8, install into the legacy Module Loader.
+
+If `custom/application/Ext/Api/V8/Config/routes.php` already exists, install keeps those routes and appends the MCP include.
+
+On a local tree you can also run:
+
+```
+php scripts/install-local-package.php /path/to/SuiteCRM
+```
+
+Confirm the package is loaded by opening:
+
+```
+https://crm.example.com/Api/V8/custom/suitecrm-mcp/health
+```
+
+That URL should return the package and SuiteCRM version. If the page is missing, run Repair and Rebuild, then open the URL again.
+
+### 5. Connect Cursor, VS Code, or Claude Desktop
+
+Stdio is the usual path. The client starts this server with `command` and `args`. SuiteCRM credentials stay in `server/.env`. Keep CRM passwords out of the MCP JSON.
+
+From the clone:
+
+```
+cd server
+npm run register
+```
+
+`npm run register` writes this clone's path into Cursor, VS Code, and Claude Desktop configs. The clone can live in any folder.
+
+Optional check: `npm run stdio` sits idle with no output. A stdio MCP waits for the client on stdin. Press Ctrl+C to stop.
+
+#### Cursor
+
+1. Open Cursor Settings, then MCP, or edit the config file:
+   - Windows: `%USERPROFILE%\.cursor\mcp.json`
+   - macOS / Linux: `~/.cursor/mcp.json`
+   - Project: `.cursor/mcp.json` in this repo
+2. If you skipped `npm run register`, merge this block. Replace `/path/to/suitecrm-mcp` with the clone folder:
+
+```json
+{
+  "mcpServers": {
+    "suitecrm": {
+      "command": "node",
+      "args": ["/path/to/suitecrm-mcp/server/start.mjs"]
+    }
+  }
+}
+```
+
+3. Save and reload MCP.
+4. Check that `suitecrm` is enabled. Tools include `crm_whoami`, `crm_search`, and `crm_server_info`.
+
+If this repo is the opened folder, `.cursor/mcp.json` can use `${workspaceFolder}/server/start.mjs`.
+
+To turn on delete, admin, or send for a local Cursor session, add them under `env` in that MCP block, then reload. Also copy the matching values into `custom/suitecrm_mcp/flags.json` on the CRM, as in step 8.
+
+#### VS Code
+
+VS Code uses `servers` and `"type": "stdio"` in `.vscode/mcp.json`:
+
+```json
+{
+  "servers": {
+    "suitecrm": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/path/to/suitecrm-mcp/server/start.mjs"]
+    }
+  }
+}
+```
+
+#### Claude Desktop
+
+Edit `claude_desktop_config.json`:
+
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+
+Use the same `mcpServers` block as Cursor. Restart Claude Desktop after saving.
+
+If `node` is not found, set `command` to the full path from `where node` or `which node`.
+
+### 6. Verify the connection
+
+Reload MCP, then ask:
+
+```
+Call crm_whoami, crm_server_info, and crm_instance_health.
+```
+
+You should see the SuiteCRM user from `server/.env`, the current flags, and whether the package is installed. `crm_instance_health` needs the package.
+
+If the client reports that required SuiteCRM values are missing, fill in `server/.env`. If login fails, check `SUITECRM_URL`, the password-grant client, and the API user password.
+
+### 7. Optional HTTP gateway
+
+Use this when a client cannot spawn a process, or when several people share one HTTP gateway with per-user bearer tokens.
+
+```
+cd server
+npm start
+```
+
+The HTTP server listens on `http://127.0.0.1:3100/mcp`. Restart it after you change `server/config.json` or the allow flags in `.env`.
+
+Point the client at that URL and send the bearer token:
+
+```json
+{
+  "mcpServers": {
+    "suitecrm": {
+      "url": "http://127.0.0.1:3100/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_MCP_BEARER_TOKEN"
+      }
+    }
+  }
+}
+```
+
+Paste `MCP_BEARER_TOKEN` from `server/.env`. The SuiteCRM OAuth access token stays on the MCP server. A request with a missing or wrong token gets HTTP 401.
+
+Leave the bind on `127.0.0.1`. A public bind needs a separate security review. See [SECURITY.md](SECURITY.md).
+
+### 8. Flags, extra users, and later changes
+
+Default flags allow read, create, and update. Turn delete, admin, and send on in `server/config.json`, or with `ALLOW_DELETE`, `ALLOW_ADMIN`, and `ALLOW_SEND`.
+
+The package also reads `custom/suitecrm_mcp/flags.json` on the CRM. After you change MCP flags, copy the same read, create, update, delete, admin, and send values into that file. Restart the MCP after a flag change.
+
+Admin tools need `allowAdmin`, the package, and an administrator API user. Send tools need `allowSend`, the package, and working SuiteCRM mail.
+
+Stdio logs in as `SUITECRM_USERNAME` from `server/.env`. The default HTTP token uses that same user.
+
+To let another person use their own SuiteCRM ACL on the HTTP gateway:
+
+1. Copy `server/users.json.example` to `server/users.json`.
+2. Give that person a separate MCP bearer token.
+3. Map the token to their SuiteCRM username and password.
+
+Each MCP token maps to one SuiteCRM login. `users.json` is read on each request. It stores CRM passwords in plain text, which fits a small trusted setup. See [SECURITY.md](SECURITY.md).
 ## Features
 
 Every feature below is in this repo. Each row names the feature and the job it does.
@@ -365,199 +608,6 @@ These need the package, `allowAdmin`, and an admin API user. There are 78 admin 
 | `crm_list_dashlets` / `crm_save_dashboard` / `crm_add_dashlet` | Home dashlets. |
 | `crm_schedule_report` | Scheduled report email job. |
 
-## Install
-
-Clone the repo. Local CRM and live CRM use the same MCP. Only `SUITECRM_URL` changes.
-
-```
-git clone https://github.com/zahidabbbasalibaig/suitecrm-mcp.git
-cd suitecrm-mcp
-```
-
-Do not copy `server/.env` from another machine into git. Create it locally.
-
-### 1. Create the API login
-
-The MCP needs a password-grant OAuth client and a SuiteCRM API user on the target CRM, local or live.
-
-On a local SuiteCRM tree you can run the helper. Pass the CRM folder if this clone is not beside it:
-
-```
-php suitecrm-mcp/scripts/setup-local.php /path/to/SuiteCRM
-```
-
-Check `php -v` first. The helper needs PHP 8.2 or newer.
-
-The script creates OAuth keys if needed, a password-grant client named `SuiteCRM MCP`, user `mcp_api`, and `server/.env`. New `mcp_api` users are not administrators. If `mcp_api` already exists, the script leaves its admin flag as it is. It also resets that user's password, so re-run it only when you intend to replace `server/.env`.
-
-On a live CRM, create the OAuth client and API user in SuiteCRM Admin, then copy `server/.env.example` to `server/.env` and fill in the values. Set `SUITECRM_URL` to the live site URL. Create a password-grant client. Client credentials binds every call to one assigned CRM user, so this server leaves that grant unused.
-
-Give the API user only the module access the assistant needs. Turn on admin for that user only when `allowAdmin` will be true.
-
-Do not commit `.env` or `server/users.json`.
-
-### 2. Install the package
-
-A GitHub clone does not include the zip files. Build them:
-
-```
-cd suitecrm-mcp/server
-npm install
-npm run pack-packages
-```
-
-Then in SuiteCRM: Admin, Module Loader, upload `packages/suitecrm7.zip` or `packages/suitecrm8.zip`. On SuiteCRM 8, install into the legacy Module Loader.
-
-If `custom/application/Ext/Api/V8/Config/routes.php` already exists, install keeps those routes and appends the MCP include.
-
-On a local tree you can also run `php suitecrm-mcp/scripts/install-local-package.php /path/to/SuiteCRM`.
-
-### 3. Install dependencies
-
-```
-cd suitecrm-mcp/server
-npm install
-```
-
-Cursor, VS Code, and Claude Desktop spawn the stdio server themselves. You do not need `npm start` for that path.
-
-To run the optional HTTP gateway:
-
-```
-cd suitecrm-mcp/server
-npm start
-```
-
-The HTTP server listens on `http://127.0.0.1:3100/mcp`. Restart it after you change `server/config.json` or the allow flags in `.env`.
-
-## Connect a client
-
-Cursor, VS Code, and Claude Desktop start this server the same way as other local MCP servers: a `command` and `args` block. The transport is stdio. You do not start HTTP, and you do not paste a bearer token.
-
-SuiteCRM still needs `server/.env`. Do not put CRM passwords in the MCP JSON.
-
-### Before you start
-
-1. Install Node.js 20.3 or newer. Check with `node --version`.
-2. Create `server/.env` as in Install. Set `SUITECRM_URL` to the local or live CRM.
-3. From the clone:
-
-```
-cd suitecrm-mcp/server
-npm install
-npm run register
-```
-
-`npm run register` writes this clone's path into the client configs. The clone can live in any folder.
-
-Optional check: `npm run stdio` sits idle with no output. That is normal for a stdio MCP. Press Ctrl+C to stop.
-
-### Cursor
-
-1. Open Cursor Settings, then MCP, or edit the config file:
-   - Windows: `%USERPROFILE%\.cursor\mcp.json`
-   - macOS / Linux: `~/.cursor/mcp.json`
-   - Project: `.cursor/mcp.json` in this repo
-2. If you did not run `npm run register`, merge this block. Replace `/path/to/suitecrm-mcp` with the clone folder:
-
-```json
-{
-  "mcpServers": {
-    "suitecrm": {
-      "command": "node",
-      "args": ["/path/to/suitecrm-mcp/server/start.mjs"]
-    }
-  }
-}
-```
-
-3. Save and reload MCP.
-4. Check: `suitecrm` is enabled. Tools include `crm_whoami`, `crm_search`, and `crm_server_info`.
-
-If this repo is the opened folder, `.cursor/mcp.json` can use `${workspaceFolder}/server/start.mjs`.
-
-To turn on delete, admin, or send for a local Cursor session, add them under `env` in that MCP block, then reload.
-
-### VS Code
-
-VS Code uses `servers` and `"type": "stdio"` in `.vscode/mcp.json`:
-
-```json
-{
-  "servers": {
-    "suitecrm": {
-      "type": "stdio",
-      "command": "node",
-      "args": ["/path/to/suitecrm-mcp/server/start.mjs"]
-    }
-  }
-}
-```
-
-### Claude Desktop
-
-Edit `claude_desktop_config.json`:
-
-- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
-- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
-
-Use the same `mcpServers` block as Cursor. Restart Claude Desktop after saving.
-
-If `node` is not found, set `command` to the full path from `where node` or `which node`.
-
-### Verify it works
-
-Reload MCP, then ask:
-
-```
-List the tools from the suitecrm MCP.
-```
-
-Or:
-
-```
-Call crm_whoami, crm_server_info, and crm_instance_health.
-```
-
-You should see `crm_whoami`, `crm_search`, and `crm_server_info`. Package tools stay hidden until the Module Loader package is installed. `crm_instance_health` needs the package.
-
-### Optional HTTP client
-
-Use this when a client cannot spawn a process, or when several people share one HTTP gateway with per-user bearer tokens:
-
-```json
-{
-  "mcpServers": {
-    "suitecrm": {
-      "url": "http://127.0.0.1:3100/mcp",
-      "headers": {
-        "Authorization": "Bearer YOUR_MCP_BEARER_TOKEN"
-      }
-    }
-  }
-}
-```
-
-Start the HTTP server with `npm start` first. Paste `MCP_BEARER_TOKEN` from `server/.env`. SuiteCRM OAuth uses a separate access token that stays on the MCP server.
-
-A request with no token, or the wrong token, gets HTTP 401.
-
-## Who the CRM sees
-
-Stdio logs in to SuiteCRM with password grant as `SUITECRM_USERNAME` from `server/.env`.
-
-The default HTTP MCP token uses that same SuiteCRM user.
-
-To let another person use their own SuiteCRM ACL:
-
-1. Copy `server/users.json.example` to `server/users.json`.
-2. Give that person a separate MCP bearer token.
-3. Map the token to their SuiteCRM username and password.
-
-Each MCP token maps to one SuiteCRM login. The server keeps a separate OAuth session and module list per CRM username. `users.json` is read on each request.
-
-`users.json` stores CRM passwords in plain text. That is workable for a small trusted setup. A company-wide gateway needs a stronger login design. See [SECURITY.md](SECURITY.md).
-
 ## How to use it
 
 Ask in plain language. The client should call `crm_server_info` when a tool might be hidden, `crm_instance_health` when the CRM or host may be unhealthy, then use the matching tool.
@@ -620,7 +670,7 @@ Campaign setup uses several tools. Create the Campaign and ProspectLists with `c
 
 Listed on the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.zahidabbbasalibaig/suitecrm-mcp`.
 
-The registry entry points at the GitHub release `.mcpb` bundle. Clone install with `npm run register` still works.
+The registry entry points at the GitHub release `.mcpb` bundle for version 1.2.0. Clone install with `npm run register` still works. The same release also carries `suitecrm7.zip` and `suitecrm8.zip`.
 
 ## Tests
 
