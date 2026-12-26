@@ -15,9 +15,9 @@ $manifest = [
     'icon' => '',
     'is_uninstallable' => true,
     'name' => 'SuiteCRM MCP',
-    'published_date' => '2026-12-22',
+    'published_date' => '2026-12-26',
     'type' => 'module',
-    'version' => '1.2.0',
+    'version' => '1.2.1',
     'remove_tables' => 'prompt',
 ];
 

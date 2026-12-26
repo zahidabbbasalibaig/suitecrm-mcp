@@ -1,7 +1,8 @@
 <?php
 /**
  * Custom V8 routes included from custom/application/Ext/Api/V8/Config/routes.php.
- * Health has no login so the MCP can detect the package. POST /run binds
+ * Health has no CRM-user check so the MCP can detect the package. SuiteCRM 8
+ * V8 still requires an OAuth Authorization header on /custom routes. POST /run binds
  * the OAuth token's assigned user, then runs the action dispatcher.
  */
 if (!defined('sugarEntry') || !sugarEntry) {
@@ -31,7 +32,8 @@ if (!function_exists('suitecrm_mcp_bind_user')) {
     }
 }
 
-// Health is unauthenticated so the MCP can detect an installed package.
+// Health skips the package user bind. SuiteCRM 7 may allow this without a token;
+// SuiteCRM 8 V8 ResourceServerMiddleware still requires Authorization.
 $app->get('/suitecrm-mcp/health', function ($request, $response) {
     return suitecrm_mcp_json($response, suitecrm_mcp_health());
 });

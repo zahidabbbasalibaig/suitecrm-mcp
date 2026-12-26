@@ -2,20 +2,88 @@
 /**
  * Local-only SuiteCRM OAuth + mcp_api setup.
  * Writes secrets to suitecrm-mcp/server/.env. Does not print passwords.
+ *
+ * SuiteCRM 8 lives under public/legacy. Pass either the project root or
+ * that legacy folder. Series 8 site URLs need the /public suffix.
  */
+
+/** 8 when the version starts with 8, or the CRM root is a SuiteCRM 8 legacy tree. */
+function suitecrm_mcp_local_series(?string $version, string $crmRoot): int
+{
+    if (is_string($version) && str_starts_with($version, '8')) {
+        return 8;
+    }
+    $normalized = str_replace('\\', '/', $crmRoot);
+    if (str_ends_with($normalized, '/public/legacy') || basename($normalized) === 'legacy') {
+        return 8;
+    }
+    return 7;
+}
+
+/** SuiteCRM 8 MCP URL is the Symfony public URL, including /public. */
+function suitecrm_mcp_local_url(string $site, int $series, string $crmRoot): string
+{
+    $site = rtrim($site, '/');
+    if ($series !== 8 || preg_match('#/public$#i', $site)) {
+        return $site;
+    }
+    $normalized = str_replace('\\', '/', $crmRoot);
+    $public = str_ends_with($normalized, '/public/legacy') || basename($normalized) === 'legacy'
+        ? dirname($crmRoot)
+        : $crmRoot . DIRECTORY_SEPARATOR . 'public';
+    if (is_dir($public) || basename(str_replace('\\', '/', $public)) === 'public') {
+        return $site . '/public';
+    }
+    return $site;
+}
+
+if (($argv[1] ?? '') === '--self-test') {
+    $fail = static function (string $msg): void {
+        fwrite(STDERR, $msg . "\n");
+        exit(1);
+    };
+    if (suitecrm_mcp_local_series('8.10.2', '/crm/public/legacy') !== 8) {
+        $fail('series 8 from version');
+    }
+    if (suitecrm_mcp_local_series('7.15.3', '/crm/SuiteCRM') !== 7) {
+        $fail('series 7 from version');
+    }
+    if (suitecrm_mcp_local_series(null, 'C:\\wamp64\\www\\vetting-crm\\public\\legacy') !== 8) {
+        $fail('series 8 from legacy path');
+    }
+    if (suitecrm_mcp_local_url('http://localhost/vetting-crm', 8, '/crm/public/legacy') !== 'http://localhost/vetting-crm/public') {
+        $fail('append /public');
+    }
+    if (suitecrm_mcp_local_url('http://localhost/vetting-crm/public', 8, '/crm/public/legacy') !== 'http://localhost/vetting-crm/public') {
+        $fail('keep /public');
+    }
+    if (suitecrm_mcp_local_url('http://localhost/SuiteCRM', 7, '/crm/SuiteCRM') !== 'http://localhost/SuiteCRM') {
+        $fail('series 7 url');
+    }
+    fwrite(STDOUT, "setup-local self-test ok\n");
+    exit(0);
+}
+
 $envFile = realpath(__DIR__ . '/../server') . DIRECTORY_SEPARATOR . '.env';
 $crmRoot = null;
 $hint = $argv[1] ?? getenv('SUITECRM_ROOT') ?: '';
-if (is_string($hint) && $hint !== '') {
-    $resolved = realpath($hint);
+$tryRoot = static function (string $path): ?string {
+    $resolved = realpath($path);
     if ($resolved && file_exists($resolved . '/config.php')) {
-        $crmRoot = $resolved;
+        return $resolved;
     }
+    $legacy = $resolved ? realpath($resolved . '/public/legacy') : false;
+    if ($legacy && file_exists($legacy . '/config.php')) {
+        return $legacy;
+    }
+    return null;
+};
+if (is_string($hint) && $hint !== '') {
+    $crmRoot = $tryRoot($hint);
 } else {
     foreach ([__DIR__ . '/../../SuiteCRM', __DIR__ . '/../../'] as $candidate) {
-        $resolved = realpath($candidate);
-        if ($resolved && file_exists($resolved . '/config.php')) {
-            $crmRoot = $resolved;
+        $crmRoot = $tryRoot($candidate);
+        if ($crmRoot !== null) {
             break;
         }
     }
@@ -113,11 +181,15 @@ $user->save();
 $user->setNewPassword($password, 0);
 
 $bearer = bin2hex(random_bytes(24));
-$site = rtrim($sugar_config['site_url'] ?? 'http://localhost/SuiteCRM-7.15.3/SuiteCRM', '/');
+if (empty($suitecrm_version) && is_file($crmRoot . '/suitecrm_version.php')) {
+    require $crmRoot . '/suitecrm_version.php';
+}
+$series = suitecrm_mcp_local_series(isset($suitecrm_version) ? (string) $suitecrm_version : null, $crmRoot);
+$site = suitecrm_mcp_local_url((string) ($sugar_config['site_url'] ?? 'http://localhost/SuiteCRM-7.15.3/SuiteCRM'), $series, $crmRoot);
 
 $env = <<<ENV
 SUITECRM_URL={$site}
-SUITECRM_SERIES=7
+SUITECRM_SERIES={$series}
 SUITECRM_CLIENT_ID={$client->id}
 SUITECRM_CLIENT_SECRET={$clientSecret}
 SUITECRM_USERNAME=mcp_api

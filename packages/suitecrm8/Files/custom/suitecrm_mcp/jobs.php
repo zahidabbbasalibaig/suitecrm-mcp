@@ -212,8 +212,15 @@ function suitecrm_mcp_run_report(array $input): array
     if (empty($report) || empty($report->id) || !$report->ACLAccess('view')) {
         throw new RuntimeException('Report not found', 404);
     }
+    global $beanList;
+    if (empty($report->report_module) || empty($beanList[$report->report_module])) {
+        throw new InvalidArgumentException('Report module is not valid');
+    }
     // SuiteCRM builds the SQL internally. The tool returns rows only.
     $sql = $report->build_report_query();
+    if ($sql === false || $sql === '') {
+        throw new RuntimeException('Report query could not be built', 400);
+    }
     $result = $report->db->limitQuery($sql, 0, 100, false);
     $labels = [];
     $fieldSql = "SELECT id FROM aor_fields WHERE aor_report_id = " . $report->db->quoted($report->id) . " AND deleted = 0 ORDER BY field_order ASC";

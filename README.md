@@ -113,7 +113,7 @@ suitecrm-mcp/
 
 Follow these steps in order. Local CRM and live CRM use the same MCP server. `SUITECRM_URL` is the site the MCP calls.
 
-The SuiteCRM 7 package has been run against a 7.15.3 instance. The SuiteCRM 8 package is in this repo and has not had the same live tool suite yet.
+The SuiteCRM 7 package has been run against a 7.15.3 instance. The SuiteCRM 8 package has been run against an 8.10.2 instance.
 
 Checklist:
 
@@ -165,7 +165,7 @@ On a local SuiteCRM tree, run the helper. Pass the CRM folder if this clone is n
 php scripts/setup-local.php /path/to/SuiteCRM
 ```
 
-On Windows, a typical path is `C:\wamp64\www\SuiteCRM-7.15.3\SuiteCRM`.
+On Windows, a typical SuiteCRM 7 path is `C:\wamp64\www\SuiteCRM-7.15.3\SuiteCRM`. On SuiteCRM 8, pass the project root or `public/legacy`. The helper writes `SUITECRM_SERIES=8` and appends `/public` to `site_url` when needed.
 
 The helper creates V8 OAuth keys if needed, a password-grant client named `SuiteCRM MCP`, user `mcp_api`, and `server/.env`. New `mcp_api` users are regular users. If `mcp_api` already exists, the helper keeps its current admin flag and resets that user's password. Re-run the helper when you intend to replace `server/.env`.
 
@@ -207,7 +207,7 @@ Use the site URL with no trailing slash. `SUITECRM_SERIES` can be `7`, `8`, or `
 
 Job tools, `crm_query`, PDF, mail, attachments, health, import/export, and admin tools need this package. Search, get, create, and update still work over V8 without it.
 
-A GitHub clone does not include the zip files. Build them, or download `suitecrm7.zip` or `suitecrm8.zip` from the [v1.2.0 release](https://github.com/zahidabbbasalibaig/suitecrm-mcp/releases/tag/v1.2.0):
+A GitHub clone does not include the zip files. Build them, or download `suitecrm7.zip` or `suitecrm8.zip` from the [v1.2.1 release](https://github.com/zahidabbbasalibaig/suitecrm-mcp/releases/tag/v1.2.1):
 
 ```
 cd server
@@ -231,7 +231,7 @@ Confirm the package is loaded by opening:
 https://crm.example.com/Api/V8/custom/suitecrm-mcp/health
 ```
 
-That URL should return the package and SuiteCRM version. If the page is missing, run Repair and Rebuild, then open the URL again.
+That URL should return the package and SuiteCRM version. SuiteCRM 8 V8 requires an OAuth token on that path, so a browser GET can return HTTP 401 even when the package is installed. Prefer `crm_server_info` after the MCP logs in. If the route is missing, run Repair and Rebuild.
 
 ### 5. Connect Cursor, VS Code, or Claude Desktop
 
@@ -670,7 +670,7 @@ Campaign setup uses several tools. Create the Campaign and ProspectLists with `c
 
 Listed on the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.zahidabbbasalibaig/suitecrm-mcp`.
 
-The registry entry points at the GitHub release `.mcpb` bundle for version 1.2.0. Clone install with `npm run register` still works. The same release also carries `suitecrm7.zip` and `suitecrm8.zip`.
+The registry entry points at the GitHub release `.mcpb` bundle for version 1.2.1. Clone install with `npm run register` still works. The same release also carries `suitecrm7.zip` and `suitecrm8.zip`.
 
 ## Tests
 
@@ -683,7 +683,7 @@ Run that after changing tools, auth, flags, the stdio entry, or register. The de
 
 ## Limits
 
-- SuiteCRM 8 package install and the full live tool suite are still unproven.
+- SuiteCRM 8 V8 hides some modules such as ProjectTask. With the package installed, search, get, and field tools fall back to package reads.
 - Module Builder stays blocked. Use modules that already exist on the CRM.
 - Import and export are capped at 100 rows. Import is create-only CSV text.
 - PDF generation covers Quotes, Invoices, Contracts, Accounts, Contacts, and Leads.

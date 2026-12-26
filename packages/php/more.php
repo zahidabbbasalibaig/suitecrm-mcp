@@ -2083,6 +2083,9 @@ function suitecrm_mcp_storage_usage(): array
 function suitecrm_mcp_app_config(): array
 {
     global $sugar_config, $suitecrm_version;
+    if (empty($suitecrm_version) && is_file('suitecrm_version.php')) {
+        require 'suitecrm_version.php';
+    }
     return [
         'suitecrm_version' => $suitecrm_version ?? null,
         'php' => PHP_VERSION,
@@ -2105,6 +2108,9 @@ function suitecrm_mcp_instance_health(): array
 {
     suitecrm_mcp_require_user();
     global $sugar_config, $suitecrm_version, $sugar_version;
+    if (empty($suitecrm_version) && is_file('suitecrm_version.php')) {
+        require 'suitecrm_version.php';
+    }
 
     $fail = [];
     $warning = [];

@@ -88,7 +88,7 @@ Install `packages/suitecrm7.zip` or `packages/suitecrm8.zip` through Module Load
 
 Package actions check the current user, and they check ACL on the records they touch. Query results skip records the user cannot view.
 
-The unauthenticated package `/health` route returns package and SuiteCRM version only. Instance health details go through authenticated `crm_instance_health`.
+The package `/health` route returns package and SuiteCRM version only. It skips the package user bind. SuiteCRM 8 V8 still requires an OAuth `Authorization` header on `/Api/V8/custom/*`, so an unauthenticated GET returns HTTP 401 there. The MCP detects the package after login. Instance health details go through authenticated `crm_instance_health`.
 
 ## Audit and rate limit
 
@@ -111,7 +111,7 @@ Do not commit:
 
 ## Remaining limits
 
-- SuiteCRM 8 package live testing is still open.
+- SuiteCRM 8 V8 requires OAuth on `/Api/V8/custom/*`, including package `/health`. The MCP detects the package after login.
 - Per-user login has been checked with a second local user. Two different ACLs seeing different records has not been fully proven.
 - There is no browser login, OIDC, Redis session store, or encrypted password file.
 - Binding other than localhost needs a separate review of TLS, token handling, and who can reach the port.

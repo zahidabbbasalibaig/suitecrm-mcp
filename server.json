@@ -3,7 +3,7 @@
   "name": "io.github.zahidabbbasalibaig/suitecrm-mcp",
   "title": "SuiteCRM MCP",
   "description": "SuiteCRM MCP for search, updates, pipeline, PDF, health, and admin tools.",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "websiteUrl": "https://github.com/zahidabbbasalibaig/suitecrm-mcp",
   "repository": {
     "url": "https://github.com/zahidabbbasalibaig/suitecrm-mcp",
@@ -12,8 +12,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/zahidabbbasalibaig/suitecrm-mcp/releases/download/v1.2.0/suitecrm-mcp.mcpb",
-      "fileSha256": "9a2cc64eba8fddeb61e7387d3fdaf02ae818f352b50793a4c1c93695dc1a9cc1",
+      "identifier": "https://github.com/zahidabbbasalibaig/suitecrm-mcp/releases/download/v1.2.1/suitecrm-mcp.mcpb",
+      "fileSha256": "977dc97b7497b3dc10b8f0af168d8f574d2f5ce8751dc13664bc931e66db5242",
       "transport": {
         "type": "stdio"
       }

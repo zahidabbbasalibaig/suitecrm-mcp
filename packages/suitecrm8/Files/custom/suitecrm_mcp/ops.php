@@ -76,6 +76,38 @@ function suitecrm_mcp_get_dropdowns(array $input): array
 }
 
 /**
+ * Field names and types for modules V8 hides from /meta/fields, such as ProjectTask.
+ */
+function suitecrm_mcp_get_fields(array $input): array
+{
+    $module = (string) ($input['module'] ?? '');
+    $bean = suitecrm_mcp_bean($module);
+    $attributes = [];
+    foreach ($bean->field_defs as $name => $def) {
+        if ($name !== 'id' && !suitecrm_mcp_allowed_field($bean, (string) $name)) {
+            continue;
+        }
+        $attributes[$name] = ['name' => $name, 'type' => $def['type'] ?? 'varchar'];
+    }
+    return ['data' => ['attributes' => $attributes]];
+}
+
+/**
+ * One ACL-visible record for modules V8 will not return.
+ */
+function suitecrm_mcp_get_record(array $input): array
+{
+    $record = suitecrm_mcp_view_bean((string) ($input['module'] ?? ''), (string) ($input['id'] ?? ''));
+    $fields = [];
+    foreach ($record->field_defs as $name => $def) {
+        if ($name === 'id' || suitecrm_mcp_allowed_field($record, (string) $name)) {
+            $fields[] = $name;
+        }
+    }
+    return suitecrm_mcp_row($record, $fields);
+}
+
+/**
  * Safe user directory for assignment. Passwords and hashes stay out.
  */
 function suitecrm_mcp_list_users(array $input): array

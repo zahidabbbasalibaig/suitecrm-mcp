@@ -18,15 +18,20 @@ function suitecrm_mcp_json($response, array $payload, int $status = 200)
 }
 
 /**
- * Unauthenticated health payload. series is 8 when $suitecrm_version starts with 8.
+ * Package health payload. series is 8 when $suitecrm_version starts with 8.
+ * SuiteCRM 8 V8 wraps /custom in OAuth middleware, so this route still needs
+ * Authorization there. The MCP calls it after login.
  */
 function suitecrm_mcp_health(): array
 {
     global $suitecrm_version, $sugar_version;
+    if (empty($suitecrm_version) && is_file('suitecrm_version.php')) {
+        require 'suitecrm_version.php';
+    }
     return [
         'ok' => true,
         'package' => 'suitecrm-mcp',
-        'version' => '1.2.0',
+        'version' => '1.2.1',
         'suitecrm_version' => $suitecrm_version ?? $sugar_version ?? null,
         'series' => !empty($suitecrm_version) && str_starts_with((string) $suitecrm_version, '8') ? 8 : 7,
     ];

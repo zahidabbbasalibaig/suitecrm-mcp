@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "suitecrm-mcp",
   "display_name": "SuiteCRM MCP",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "SuiteCRM MCP for search, updates, pipeline, PDF, health, and admin tools.",
   "author": {
     "name": "Zahid Abbas Ali Baig",

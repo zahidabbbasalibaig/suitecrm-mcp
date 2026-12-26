@@ -41,12 +41,62 @@ function wrap(name: string, fn: (args: any, ctx: any) => Promise<unknown>) {
   };
 }
 
+/** True when V8 hides a module that the package can still read, such as ProjectTask. */
+function v8ModuleHidden(error: unknown): boolean {
+  return /does not have access to this module/i.test(String(error));
+}
+
+/** Convert crm_search field filters into the package query filter shape. */
+function queryFilter(filters: Record<string, Record<string, string>>): Record<string, unknown> | undefined {
+  const parts: Array<Record<string, unknown>> = [];
+  for (const [field, expr] of Object.entries(filters)) {
+    for (const [op, value] of Object.entries(expr)) parts.push({ field, op, value });
+  }
+  if (parts.length === 0) return undefined;
+  if (parts.length === 1) return parts[0];
+  return { and: parts };
+}
+
 /** Shared V8 list helper used by search, count, calendar, and job tools. */
 async function search(module: string, filters: Record<string, Record<string, string>>, size: number, sort?: string, signal?: AbortSignal, page?: number, fields?: string[]) {
   assertRead();
   await assertModule(module);
-  const payload = await v8<{ data?: any[]; meta?: any }>(listQuery({ module, filters, size, sort, page, fields }), {}, signal);
-  return unwrapList(payload, fields);
+  try {
+    const payload = await v8<{ data?: any[]; meta?: any }>(listQuery({ module, filters, size, sort, page, fields }), {}, signal);
+    return unwrapList(payload, fields);
+  } catch (error) {
+    if (!hasPackage() || !v8ModuleHidden(error)) throw error;
+    // ponytail: package query has no page cursor; fallback returns the first page only
+    const queried = await packageCall<{ rows?: Array<Record<string, unknown>>; count?: number }>({
+      action: "query",
+      module,
+      fields: fields?.length ? fields : ["name"],
+      filter: queryFilter(filters),
+      sort,
+      limit: size,
+    }, signal);
+    return { records: queried.rows ?? [], meta: { "records-on-this-page": queried.count ?? (queried.rows ?? []).length } };
+  }
+}
+
+/** V8 field metadata, or package field_defs when V8 hides the module. */
+async function moduleFields(module: string, signal?: AbortSignal) {
+  try {
+    return await v8<{ data?: { attributes?: Record<string, unknown> } }>(`/meta/fields/${module}`, {}, signal);
+  } catch (error) {
+    if (!hasPackage() || !v8ModuleHidden(error)) throw error;
+    return packageCall<{ data?: { attributes?: Record<string, unknown> } }>({ action: "get_fields", module }, signal);
+  }
+}
+
+/** One V8 record, or a package row when V8 hides the module. */
+async function moduleRecord(module: string, id: string, signal?: AbortSignal) {
+  try {
+    return unwrapOne(await v8(`/module/${module}/${id}`, {}, signal));
+  } catch (error) {
+    if (!hasPackage() || !v8ModuleHidden(error)) throw error;
+    return packageCall<Record<string, unknown>>({ action: "get_record", module, id }, signal);
+  }
 }
 
 export function registerTools(server: McpServer): void {
@@ -103,7 +153,7 @@ export function registerTools(server: McpServer): void {
     annotations: readAnn,
   }, wrap("crm_get_fields", async ({ module }, ctx) => {
     await assertModule(module);
-    return v8(`/meta/fields/${module}`, {}, ctx.mcpReq.signal);
+    return moduleFields(module, ctx.mcpReq.signal);
   }));
 
   server.registerTool("crm_find_fields", {
@@ -113,7 +163,7 @@ export function registerTools(server: McpServer): void {
     annotations: readAnn,
   }, wrap("crm_find_fields", async ({ module, query }, ctx) => {
     await assertModule(module);
-    const meta = await v8<{ data?: { attributes?: Record<string, unknown> } }>(`/meta/fields/${module}`, {}, ctx.mcpReq.signal);
+    const meta = await moduleFields(module, ctx.mcpReq.signal);
     const attrs = meta.data?.attributes ?? {};
     const q = query.toLowerCase();
     return { fields: Object.keys(attrs).filter((name) => name.toLowerCase().includes(q)) };
@@ -191,7 +241,7 @@ export function registerTools(server: McpServer): void {
     annotations: readAnn,
   }, wrap("crm_get", async ({ module, id }, ctx) => {
     await assertModule(module);
-    return unwrapOne(await v8(`/module/${module}/${id}`, {}, ctx.mcpReq.signal));
+    return moduleRecord(module, id, ctx.mcpReq.signal);
   }));
 
   server.registerTool("crm_get_many", {
@@ -202,7 +252,7 @@ export function registerTools(server: McpServer): void {
   }, wrap("crm_get_many", async ({ module, ids }, ctx) => {
     await assertModule(module);
     const records = [];
-    for (const id of ids) records.push(unwrapOne(await v8(`/module/${module}/${id}`, {}, ctx.mcpReq.signal)));
+    for (const id of ids) records.push(await moduleRecord(module, id, ctx.mcpReq.signal));
     return { records };
   }));
 

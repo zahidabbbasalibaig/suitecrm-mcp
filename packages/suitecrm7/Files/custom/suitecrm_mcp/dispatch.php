@@ -76,6 +76,8 @@ function suitecrm_mcp_dispatch(array $payload): array
         'get_note_attachment' => suitecrm_mcp_get_note_attachment($payload),
         'set_note_attachment' => suitecrm_mcp_set_note_attachment($payload),
         'list_modules' => suitecrm_mcp_list_modules(),
+        'get_fields' => suitecrm_mcp_get_fields($payload),
+        'get_record' => suitecrm_mcp_get_record($payload),
         'get_dropdowns' => suitecrm_mcp_get_dropdowns($payload),
         'list_users' => suitecrm_mcp_list_users($payload),
         'list_relationships' => suitecrm_mcp_list_relationships($payload),
