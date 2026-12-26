@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { flags } from "../src/config.ts";
-import { assertDelete, assertModule, assertSend, rejectSql } from "../src/guards.ts";
+import { assertDelete, assertLink, assertModule, assertSend, rejectSql } from "../src/guards.ts";
 import { rememberModules } from "../src/suitecrm.ts";
 
 rememberModules(["Accounts", "Administration", "Zahid"]);
@@ -36,5 +36,11 @@ describe("flags and guards", () => {
   it("rejects SQL-looking strings", () => {
     assert.throws(() => rejectSql("SELECT id FROM accounts WHERE 1=1;"));
     assert.doesNotThrow(() => rejectSql("%Cafe%"));
+  });
+
+  it("rejects relationship links that can change the V8 path", () => {
+    assert.doesNotThrow(() => assertLink("contacts"));
+    assert.throws(() => assertLink("../../../../module/Users"));
+    assert.throws(() => assertLink("contacts/../accounts"));
   });
 });

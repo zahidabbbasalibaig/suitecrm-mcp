@@ -39,6 +39,13 @@ export async function listAllowedModules(): Promise<string[]> {
   return listDiscoveredModules().filter((module) => !BLOCKED.has(module));
 }
 
+/** Relationship link names go into a V8 URL path. Reject anything that can change the path. */
+export function assertLink(link: string): void {
+  if (!/^[A-Za-z0-9_]+$/.test(link)) {
+    throw new Error("Relationship link is not allowed.");
+  }
+}
+
 /** Reject unknown, blocked, or undiscovered module names. Refresh once if the cache is stale. */
 export async function assertModule(module: string): Promise<void> {
   if (!/^[A-Za-z0-9_]+$/.test(module) || BLOCKED.has(module)) {

@@ -18,7 +18,7 @@ for (const series of ["suitecrm7", "suitecrm8"]) {
   rmSync(scripts, { recursive: true, force: true });
   mkdirSync(join(files, "suitecrm_mcp"), { recursive: true });
   mkdirSync(scripts, { recursive: true });
-  for (const name of ["bootstrap.php", "query.php", "jobs.php", "admin.php", "pdf.php", "mail.php", "files.php", "dispatch.php", "routes.php"]) {
+  for (const name of ["bootstrap.php", "query.php", "jobs.php", "admin.php", "pdf.php", "mail.php", "files.php", "ops.php", "more.php", "dispatch.php", "routes.php", "flags.json"]) {
     cpSync(join(php, name), join(files, "suitecrm_mcp", name));
   }
   for (const name of ["post_execute.php", "pre_uninstall.php", "wire-routes.php"]) {

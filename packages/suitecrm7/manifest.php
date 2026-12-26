@@ -17,7 +17,7 @@ $manifest = [
     'name' => 'SuiteCRM MCP',
     'published_date' => '2026-12-22',
     'type' => 'module',
-    'version' => '1.0.3',
+    'version' => '1.2.0',
     'remove_tables' => 'prompt',
 ];
 
@@ -31,8 +31,11 @@ $installdefs = [
         ['from' => '<basepath>/Files/custom/suitecrm_mcp/pdf.php', 'to' => 'custom/suitecrm_mcp/pdf.php'],
         ['from' => '<basepath>/Files/custom/suitecrm_mcp/mail.php', 'to' => 'custom/suitecrm_mcp/mail.php'],
         ['from' => '<basepath>/Files/custom/suitecrm_mcp/files.php', 'to' => 'custom/suitecrm_mcp/files.php'],
+        ['from' => '<basepath>/Files/custom/suitecrm_mcp/ops.php', 'to' => 'custom/suitecrm_mcp/ops.php'],
+        ['from' => '<basepath>/Files/custom/suitecrm_mcp/more.php', 'to' => 'custom/suitecrm_mcp/more.php'],
         ['from' => '<basepath>/Files/custom/suitecrm_mcp/dispatch.php', 'to' => 'custom/suitecrm_mcp/dispatch.php'],
         ['from' => '<basepath>/Files/custom/suitecrm_mcp/routes.php', 'to' => 'custom/suitecrm_mcp/routes.php'],
+        ['from' => '<basepath>/Files/custom/suitecrm_mcp/flags.json', 'to' => 'custom/suitecrm_mcp/flags.json'],
     ],
     'post_execute' => [
         '<basepath>/scripts/post_execute.php',

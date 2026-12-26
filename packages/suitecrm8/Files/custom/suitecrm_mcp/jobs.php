@@ -28,10 +28,12 @@ function suitecrm_mcp_convert_lead(array $input): array
     }
 
     $accountName = $lead->account_name ?: trim($lead->first_name . ' ' . $lead->last_name);
+    $reuseAccount = (string) ($input['account_id'] ?? '');
+    $reuseContact = (string) ($input['contact_id'] ?? '');
     $preview = [
         'lead' => ['id' => $lead->id, 'name' => $lead->name, 'status' => 'Converted'],
-        'account' => ['name' => $accountName],
-        'contact' => [
+        'account' => $reuseAccount !== '' ? ['id' => $reuseAccount] : ['name' => $accountName],
+        'contact' => $reuseContact !== '' ? ['id' => $reuseContact] : [
             'first_name' => $lead->first_name,
             'last_name' => $lead->last_name,
             'email1' => $lead->email1,
@@ -46,19 +48,35 @@ function suitecrm_mcp_convert_lead(array $input): array
         throw new RuntimeException('ACL denied for convert', 403);
     }
 
-    $account = BeanFactory::newBean('Accounts');
-    $account->name = $accountName;
-    $account->assigned_user_id = $lead->assigned_user_id;
-    $account->save();
+    if ($reuseAccount !== '') {
+        $account = BeanFactory::getBean('Accounts', $reuseAccount);
+        if (empty($account) || empty($account->id) || !$account->ACLAccess('edit')) {
+            throw new RuntimeException('Account not found or not editable', 404);
+        }
+    } else {
+        $account = BeanFactory::newBean('Accounts');
+        $account->name = $accountName;
+        $account->assigned_user_id = $lead->assigned_user_id;
+        $account->save();
+    }
 
-    $contact = BeanFactory::newBean('Contacts');
-    $contact->first_name = $lead->first_name;
-    $contact->last_name = $lead->last_name ?: 'Unknown';
-    $contact->email1 = $lead->email1;
-    $contact->phone_work = $lead->phone_work;
-    $contact->account_id = $account->id;
-    $contact->assigned_user_id = $lead->assigned_user_id;
-    $contact->save();
+    if ($reuseContact !== '') {
+        $contact = BeanFactory::getBean('Contacts', $reuseContact);
+        if (empty($contact) || empty($contact->id) || !$contact->ACLAccess('edit')) {
+            throw new RuntimeException('Contact not found or not editable', 404);
+        }
+        $contact->account_id = $account->id;
+        $contact->save();
+    } else {
+        $contact = BeanFactory::newBean('Contacts');
+        $contact->first_name = $lead->first_name;
+        $contact->last_name = $lead->last_name ?: 'Unknown';
+        $contact->email1 = $lead->email1;
+        $contact->phone_work = $lead->phone_work;
+        $contact->account_id = $account->id;
+        $contact->assigned_user_id = $lead->assigned_user_id;
+        $contact->save();
+    }
     if ($contact->load_relationship('accounts')) {
         $contact->accounts->add($account->id);
     }
@@ -197,14 +215,37 @@ function suitecrm_mcp_run_report(array $input): array
     // SuiteCRM builds the SQL internally. The tool returns rows only.
     $sql = $report->build_report_query();
     $result = $report->db->limitQuery($sql, 0, 100, false);
+    $labels = [];
+    $fieldSql = "SELECT id FROM aor_fields WHERE aor_report_id = " . $report->db->quoted($report->id) . " AND deleted = 0 ORDER BY field_order ASC";
+    $fieldRes = $report->db->query($fieldSql);
+    $i = 0;
+    while ($fieldRow = $report->db->fetchByAssoc($fieldRes)) {
+        $field = BeanFactory::getBean('AOR_Fields', $fieldRow['id']);
+        if (!empty($field) && !empty($field->id) && !empty($field->display)) {
+            $labels[str_replace(' ', '_', (string) $field->label) . $i] = (string) $field->label;
+        }
+        $i++;
+    }
     $rows = [];
     while ($row = $report->db->fetchByAssoc($result)) {
-        foreach (array_keys($row) as $key) {
-            if (suitecrm_mcp_sensitive_name((string) $key)) {
-                unset($row[$key]);
+        $mapped = [];
+        foreach ($row as $key => $value) {
+            if (is_int($key) || suitecrm_mcp_sensitive_name((string) $key)) {
+                continue;
+            }
+            $mapped[$labels[$key] ?? (string) $key] = suitecrm_mcp_plain($value);
+        }
+        if (empty($mapped['name']) && !empty($report->report_module)) {
+            $recordId = $mapped['id'] ?? $mapped['accounts_id'] ?? $mapped[strtolower((string) $report->report_module) . '_id'] ?? '';
+            if ($recordId !== '') {
+                $bean = BeanFactory::getBean($report->report_module, (string) $recordId);
+                if (!empty($bean) && !empty($bean->id) && $bean->ACLAccess('view')) {
+                    $mapped['id'] = $bean->id;
+                    $mapped['name'] = suitecrm_mcp_plain($bean->name ?? '');
+                }
             }
         }
-        $rows[] = $row;
+        $rows[] = $mapped;
     }
     return [
         'id' => $report->id,

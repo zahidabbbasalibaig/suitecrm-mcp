@@ -30,8 +30,19 @@ if (!is_dir($destPhp) && !mkdir($destPhp, 0755, true) && !is_dir($destPhp)) {
     exit(1);
 }
 // Copy every package PHP file. files.php is required for note attachments.
-foreach (['bootstrap.php', 'query.php', 'jobs.php', 'admin.php', 'pdf.php', 'mail.php', 'files.php', 'dispatch.php', 'routes.php'] as $file) {
+foreach (['bootstrap.php', 'query.php', 'jobs.php', 'admin.php', 'pdf.php', 'mail.php', 'files.php', 'ops.php', 'more.php', 'dispatch.php', 'routes.php', 'flags.json'] as $file) {
     copy($src . '/' . $file, $destPhp . '/' . $file);
+}
+$configFile = realpath(__DIR__ . '/../server/config.json');
+if ($configFile) {
+    $cfg = json_decode((string) file_get_contents($configFile), true);
+    if (is_array($cfg)) {
+        $flags = [];
+        foreach (['allowRead', 'allowCreate', 'allowUpdate', 'allowDelete', 'allowAdmin', 'allowSend'] as $key) {
+            $flags[$key] = !empty($cfg[$key]);
+        }
+        file_put_contents($destPhp . '/flags.json', json_encode($flags, JSON_PRETTY_PRINT) . "\n");
+    }
 }
 if (!defined('sugarEntry')) {
     define('sugarEntry', true);

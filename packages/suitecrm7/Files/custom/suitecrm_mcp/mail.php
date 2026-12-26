@@ -125,6 +125,12 @@ function suitecrm_mcp_email_pdf(array $input): array
     $mailInput = $input;
     $mailInput['parent_type'] = $input['module'] ?? ($input['parent_type'] ?? '');
     $mailInput['parent_id'] = $input['id'] ?? ($input['parent_id'] ?? '');
+    if (empty($mailInput['subject']) && empty($mailInput['email_template_id'])) {
+        $mailInput['subject'] = 'CRM PDF';
+    }
+    if (empty($mailInput['body']) && empty($mailInput['email_template_id'])) {
+        $mailInput['body'] = 'Please find the attached PDF.';
+    }
     if ($dryRun) {
         $mail = suitecrm_mcp_send_email($mailInput + ['dryRun' => true]);
         return ['dryRun' => true, 'would_create' => $pdf['would_create'], 'would_send' => $mail['would_send']];

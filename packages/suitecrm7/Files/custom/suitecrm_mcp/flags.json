@@ -1,0 +1,8 @@
+{
+  "allowRead": true,
+  "allowCreate": true,
+  "allowUpdate": true,
+  "allowDelete": false,
+  "allowAdmin": false,
+  "allowSend": false
+}

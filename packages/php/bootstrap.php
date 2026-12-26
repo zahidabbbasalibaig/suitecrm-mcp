@@ -26,7 +26,7 @@ function suitecrm_mcp_health(): array
     return [
         'ok' => true,
         'package' => 'suitecrm-mcp',
-        'version' => '1.0.3',
+        'version' => '1.2.0',
         'suitecrm_version' => $suitecrm_version ?? $sugar_version ?? null,
         'series' => !empty($suitecrm_version) && str_starts_with((string) $suitecrm_version, '8') ? 8 : 7,
     ];
@@ -52,6 +52,42 @@ function suitecrm_mcp_require_admin(): void
     $user = suitecrm_mcp_require_user();
     if (empty($user->is_admin)) {
         throw new RuntimeException('Admin API user required', 403);
+    }
+}
+
+/**
+ * Package flags. Missing file keeps delete, admin, and send off.
+ */
+function suitecrm_mcp_flags(): array
+{
+    $defaults = [
+        'allowRead' => true,
+        'allowCreate' => true,
+        'allowUpdate' => true,
+        'allowDelete' => false,
+        'allowAdmin' => false,
+        'allowSend' => false,
+    ];
+    $path = 'custom/suitecrm_mcp/flags.json';
+    if (!is_file($path)) {
+        return $defaults;
+    }
+    $got = json_decode((string) file_get_contents($path), true);
+    if (!is_array($got)) {
+        return $defaults;
+    }
+    foreach ($defaults as $key => $fallback) {
+        $defaults[$key] = array_key_exists($key, $got) ? !empty($got[$key]) : $fallback;
+    }
+    return $defaults;
+}
+
+/** Throw 403 when a package flag is off. Direct /run calls cannot skip this. */
+function suitecrm_mcp_require_flag(string $name): void
+{
+    $flags = suitecrm_mcp_flags();
+    if (empty($flags[$name])) {
+        throw new RuntimeException(ucfirst(substr($name, 5)) . ' is disabled.', 403);
     }
 }
 

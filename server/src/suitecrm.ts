@@ -143,10 +143,19 @@ export function rememberModules(names: string[]): void {
   session().modules = new Set(names.filter((name) => /^[A-Za-z0-9_]+$/.test(name)));
 }
 
-/** Reload /meta/modules for the current CRM user. */
+/** Reload /meta/modules for the current CRM user, plus package modules hidden from V8 tabs. */
 export async function refreshModules(): Promise<string[]> {
   const payload = await v8<{ data?: { attributes?: Record<string, unknown> } }>("/meta/modules");
-  rememberModules(Object.keys(payload.data?.attributes ?? {}));
+  const names = Object.keys(payload.data?.attributes ?? {});
+  if (packageInstalled) {
+    try {
+      const extra = await packageCall<{ modules?: string[] }>({ action: "list_modules" });
+      names.push(...(extra.modules ?? []));
+    } catch {
+      // Keep the V8 module list if the package module scan fails.
+    }
+  }
+  rememberModules(names);
   return listDiscoveredModules();
 }
 
@@ -170,10 +179,39 @@ export function modulesLoaded(): boolean {
 
 export type V8Record = { id: string; type?: string; attributes?: Record<string, unknown> };
 
-/** Flatten a V8 list payload into id-plus-attributes records. */
-export function unwrapList(payload: { data?: V8Record[]; meta?: Record<string, unknown> }) {
+/** Decode SuiteCRM stored HTML entities in string fields. */
+export function plainValue(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  return value
+    .replace(/&#039;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/** Drop empty relationship stubs so list tools stay readable. */
+export function compactRecord(row: Record<string, unknown>, fields?: string[]): Record<string, unknown> {
+  const source = fields?.length ? ["id", ...fields] : Object.keys(row);
+  const out: Record<string, unknown> = {};
+  for (const key of source) {
+    if (!(key in row)) continue;
+    const value = plainValue(row[key]);
+    if (!fields?.length) {
+      if (value === "" || value === null || value === undefined) continue;
+      if (key.endsWith("_link")) continue;
+      if (typeof value === "object") continue;
+    }
+    out[key] = value;
+  }
+  if (!("id" in out) && "id" in row) out.id = row.id;
+  return out;
+}
+
+/** Flatten a V8 list payload into compact id-plus-attributes records. */
+export function unwrapList(payload: { data?: V8Record[]; meta?: Record<string, unknown> }, fields?: string[]) {
   return {
-    records: (payload.data ?? []).map((row) => ({ id: row.id, ...(row.attributes ?? {}) })),
+    records: (payload.data ?? []).map((row) => compactRecord({ id: row.id, ...(row.attributes ?? {}) }, fields)),
     meta: payload.meta ?? {},
   };
 }
@@ -182,7 +220,9 @@ export function unwrapList(payload: { data?: V8Record[]; meta?: Record<string, u
 export function unwrapOne(payload: { data?: V8Record }) {
   const row = payload.data;
   if (!row) return null;
-  return { id: row.id, ...(row.attributes ?? {}) };
+  const out: Record<string, unknown> = { id: row.id };
+  for (const [key, value] of Object.entries(row.attributes ?? {})) out[key] = plainValue(value);
+  return out;
 }
 
 /** Build a V8 list URL from field filters. Does not accept SQL. */

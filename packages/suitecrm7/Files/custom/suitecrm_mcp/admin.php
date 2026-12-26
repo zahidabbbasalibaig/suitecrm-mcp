@@ -13,6 +13,7 @@ if (!defined('sugarEntry') || !sugarEntry) {
  */
 function suitecrm_mcp_admin(string $action, array $input): array
 {
+    suitecrm_mcp_require_flag('allowAdmin');
     suitecrm_mcp_require_admin();
     $dryRun = !empty($input['dryRun']);
 
@@ -21,6 +22,9 @@ function suitecrm_mcp_admin(string $action, array $input): array
         'save_email_template' => suitecrm_mcp_save_template('EmailTemplates', $input, $dryRun),
         'list_pdf_templates' => suitecrm_mcp_list_bean('AOS_PDF_Templates', ['name', 'type', 'active']),
         'save_pdf_template' => suitecrm_mcp_save_template('AOS_PDF_Templates', $input, $dryRun),
+        'save_user' => suitecrm_mcp_save_user($input),
+        'list_roles' => suitecrm_mcp_list_roles(),
+        'assign_role' => suitecrm_mcp_assign_role($input),
         'get_smtp' => suitecrm_mcp_get_smtp(),
         'set_smtp' => suitecrm_mcp_set_smtp($input, $dryRun),
         'list_inbound_mailboxes' => suitecrm_mcp_list_mailboxes('InboundEmail'),
@@ -54,9 +58,13 @@ function suitecrm_mcp_admin(string $action, array $input): array
  */
 function suitecrm_mcp_list_bean(string $module, array $fields): array
 {
+    suitecrm_mcp_require_user();
     $bean = BeanFactory::newBean($module);
     $rows = [];
     foreach ($bean->get_full_list('name') ?: [] as $record) {
+        if (!$record->ACLAccess('view')) {
+            continue;
+        }
         $rows[] = suitecrm_mcp_row($record, $fields);
     }
     return ['count' => count($rows), 'rows' => $rows];

@@ -4,7 +4,7 @@ Repository: [https://github.com/zahidabbbasalibaig/suitecrm-mcp](https://github.
 
 This project lets an MCP client such as Cursor, Claude Desktop, or Claude Code work with a SuiteCRM instance. A person asks in ordinary language. The client picks a named tool. The MCP server talks to SuiteCRM over REST V8. SuiteCRM still applies that user's ACL.
 
-The MCP server lives outside SuiteCRM core. Job tools, structured queries, PDF, mail, attachments, and admin setup need the Module Loader package in `packages/`. Queries use field filters and JSON. SQL strings are rejected.
+The MCP server lives outside SuiteCRM core. Job tools, structured queries, PDF, mail, attachments, health, import/export, and admin setup need the Module Loader package in `packages/`. Queries use field filters and JSON. SQL strings are rejected.
 
 Read [SECURITY.md](SECURITY.md) before pointing this at real users or a bind other than localhost.
 
@@ -12,12 +12,14 @@ Read [SECURITY.md](SECURITY.md) before pointing this at real users or a bind oth
 
 A SuiteCRM site already has modules, fields, roles, and ACL. This MCP is the controlled door into that site:
 
-- The model sees tools with names and descriptions, so it can pick search, update, PDF, or a sales-day briefing.
+- The model sees tools with names and descriptions, so it can pick search, update, PDF, health, or a sales-day briefing.
 - The server enforces flags, module checks, and SQL rejection in code.
 - SuiteCRM still applies the logged-in user's ACL.
 - Custom modules show up after they are deployed and visible to that user.
 
 Default flags allow read, create, and update. Delete, admin, and send stay off until an operator turns them on.
+
+The code registers 213 tools when every flag is on and the package is installed. With default flags and the package installed, 130 tools are visible.
 
 ## Real-world usage
 
@@ -31,6 +33,7 @@ flowchart TD
   deny[HTTP 401 or 429]
   map[Use the .env CRM user, or map the HTTP token]
   info[crm_server_info: flags and package]
+  health[crm_instance_health: CRM and host health]
   ask{What did they ask?}
 
   find[Find a record: crm_search or crm_search_text]
@@ -49,7 +52,7 @@ flowchart TD
 
   person --> client --> auth
   auth -->|No| deny
-  auth -->|Yes| map --> info --> ask
+  auth -->|Yes| map --> info --> health --> ask
 
   ask -->|Find Cafe and its contacts| find
   ask -->|What should sales do today?| sales
@@ -76,16 +79,18 @@ Typical daily paths:
 
 | Person asks | Tools the client should use | Result |
 |---|---|---|
+| Is this CRM healthy? | `crm_instance_health` | Version, PHP, DB ping, disk, scheduler, ok/warning/fail |
 | Find the account named Cafe and show its contacts | `crm_search`, then `crm_get_related` or `crm_account_360` | Account row plus linked contacts |
 | What should sales do today? | `crm_sales_day` | Open deals, planned meetings, open tasks |
 | Which support cases are waiting? | `crm_service_day` or `crm_open_cases` | Open cases, oldest or newest first |
 | Create a follow-up task for this lead due Friday | `crm_create_task` with `dryRun`, then save | Task linked to the lead |
 | Convert this lead and create an opportunity | `crm_convert_lead` | Account, contact, and optional opportunity |
-| Generate the quote PDF | `crm_list_pdf_templates` if admin is on, then `crm_generate_pdf` | PDF saved as a Document |
+| Generate the quote PDF | `crm_list_pdf_templates`, then `crm_generate_pdf` | PDF saved as a Document |
 | Email that PDF | `crm_preview_template`, then `crm_email_pdf` when `allowSend` is on | PDF generated and mailed |
-| Show Zahid records whose status is in progress | `crm_list_modules`, `crm_find_fields`, `crm_search` or `crm_query` | Matching custom-module rows |
+| Import a CSV the agent already has as text | `crm_import` with `dryRun`, then save | Up to 100 new records |
+| Show custom-module rows whose status is in progress | `crm_list_modules`, `crm_find_fields`, `crm_search` or `crm_query` | Matching custom-module rows |
 
-Package tools such as `crm_sales_day`, `crm_convert_lead`, and `crm_generate_pdf` stay hidden until the Module Loader package is installed. Delete, send, and admin tools stay hidden until their flags are on.
+Package tools such as `crm_instance_health`, `crm_sales_day`, `crm_convert_lead`, and `crm_generate_pdf` stay hidden until the Module Loader package is installed. Delete, send, and admin tools stay hidden until their flags are on.
 
 ## What you need
 
@@ -131,9 +136,10 @@ Every feature below is in this repo. Each row names the feature and the job it d
 | Audit log | Appends one JSON line per tool call to `server/logs/audit.log`: time, tool, CRM username, success. Arguments and field values stay out of the log. |
 | `dryRun` on writes | Returns the planned create, update, delete, link, or send and does not save. |
 | SQL rejection | Rejects SQL, JDBC, and v4.1 `WHERE` strings. Search and `crm_query` take field filters. |
-| Module allowlist | Discovers modules from V8 `/meta/modules` for the current API user. Unknown and blocked admin modules are refused. |
+| Module allowlist | Discovers modules from V8 `/meta/modules` and, with the package, from modules hidden from V8 tabs. Unknown and blocked admin modules are refused. |
 | Sensitive field drop | Hides password, hash, secret, token, and SMTP-looking fields from tool results. |
 | Package health check | Detects `/Api/V8/custom/suitecrm-mcp/health`. Package tools stay hidden until that succeeds. |
+| Instance health | `crm_instance_health` pings the database and returns SuiteCRM version, PHP limits, writable folders, free disk, and scheduler last run. |
 | Localhost bind | Default host is `127.0.0.1`. Change it only after a separate security review. |
 | SuiteCRM 7 and 8 | Series `auto` tries SuiteCRM 7, then SuiteCRM 8 legacy API. |
 
@@ -143,12 +149,12 @@ Every feature below is in this repo. Each row names the feature and the job it d
 
 | Flag | Default | Purpose |
 |---|---|---|
-| `allowRead` | true | Search, get, reports, calendar, whoami, and other read tools |
-| `allowCreate` | true | Create, activities, bulk create, PDF generate |
+| `allowRead` | true | Search, get, reports, calendar, health, whoami, and other read tools |
+| `allowCreate` | true | Create, activities, bulk create, import, PDF generate |
 | `allowUpdate` | true | Update, link, assign, convert, attachment upload |
 | `allowDelete` | false | `crm_delete` |
-| `allowAdmin` | false | SMTP, layouts, workflows, schedulers, and the other admin tools |
-| `allowSend` | false | `crm_send_email` and `crm_email_pdf` |
+| `allowAdmin` | false | SMTP, layouts, workflows, schedulers, users, roles, repair, backups, and the other admin tools |
+| `allowSend` | false | `crm_send_email`, `crm_email_pdf`, `crm_send_invites`, and `crm_queue_campaign` |
 | `rateLimitPerMinute` | 120 | Calls per MCP token per minute |
 | `pageSize` | 20 | Default list size when a tool omits `limit` |
 | `maxPageSize` | 100 | Hard cap on list size |
@@ -164,7 +170,7 @@ Admin tools also need the package installed and an admin API user. Send tools ne
 |---|---|
 | `packages/suitecrm7.zip` | Module Loader package that adds custom V8 routes on SuiteCRM 7 |
 | `packages/suitecrm8.zip` | Same package for SuiteCRM 8 legacy Module Loader |
-| Custom V8 routes `/Api/V8/custom/suitecrm-mcp/` | Health check plus authenticated `run` actions for query, jobs, PDF, mail, files, and admin |
+| Custom V8 routes `/Api/V8/custom/suitecrm-mcp/` | Health check plus authenticated `run` actions for query, jobs, PDF, mail, files, health, and admin |
 | `scripts/setup-local.php` | Creates OAuth keys if needed, a password-grant client named `SuiteCRM MCP`, user `mcp_api`, and `server/.env` |
 | `npm run pack-packages` | Builds the two Module Loader zips from `packages/` |
 | `npm test` | Checks tool descriptions, query shape, guards, identity, stdio, and register |
@@ -173,7 +179,7 @@ Admin tools also need the package installed and an admin API user. Send tools ne
 | Prompt `inspect_module` | Asks the client to list fields on one module, then search a few records |
 | Prompt `pipeline_review` | Asks the client to review open opportunities and what needs attention |
 
-Without the package, V8 record tools still work: search, get, create, update, activities, pipeline. These stay hidden until the package is installed: job tools, `crm_query`, convert lead, quote to invoice, PDF, note attachments, email preview and send, and admin tools.
+Without the package, V8 record tools still work: search, get, create, update, activities, pipeline. These stay hidden until the package is installed: job tools, `crm_query`, `crm_instance_health`, convert lead, quote to invoice, PDF, note attachments, email preview and send, import/export, and admin tools.
 
 ### Read tools, always when `allowRead` is on
 
@@ -198,12 +204,12 @@ These work without the package.
 | `crm_relationship_counts` | Counts related records for up to 10 links on one parent. |
 | `crm_get_recent` | Lists recently modified records in one module, newest first. |
 | `crm_upcoming_activities` | Lists planned meetings, planned calls, and tasks that are not Completed. |
-| `crm_calendar` | Lists meetings and calls whose `date_start` falls between `start` and `end`. |
+| `crm_calendar` | Lists meetings, calls, and tasks whose dates fall between `start` and `end`. |
 | `crm_record_activities` | Lists calls, meetings, tasks, and notes linked to one parent record. |
 | `crm_list_case_updates` | Lists AOP case-update rows for one Case id. |
 | `crm_pipeline` | Lists opportunities whose `sales_stage` is not Closed Lost, highest amount first. |
 | `crm_open_cases` | Lists cases whose state is not Closed, newest first. |
-| `crm_overview` | Returns record-count metadata for Accounts, Contacts, Leads, Opportunities, and Cases. |
+| `crm_overview` | Returns record counts for Accounts, Contacts, Leads, Opportunities, and Cases. |
 | `crm_breakdown` | Counts fetched rows of one module by one field. Uses up to 100 rows. |
 | `crm_compare_records` | Fetches two records from the same module side by side. |
 | `crm_find_duplicates` | Finds records in one module where a field equals a value. Exact match. |
@@ -215,16 +221,52 @@ These need the package and `allowRead`.
 
 | Tool | Purpose |
 |---|---|
+| `crm_instance_health` | SuiteCRM version, PHP limits, database ping, writable folders, free disk, scheduler last run, and ok/warning/fail. |
 | `crm_query` | Read-only JSON query on one module: nested `and` / `or` filters, one relationship hop, `groupBy`, and aggregations. Max 100 rows. |
 | `crm_account_360` | For one Account id, returns the account plus contacts, opportunities, cases, meetings, and tasks. |
 | `crm_sales_day` | Sales briefing: opportunities not Closed Lost, planned meetings, and tasks not Completed. |
 | `crm_service_day` | Lists cases whose state is not Closed, oldest entered first. |
-| `crm_followup_queue` | Lists unconverted leads and contacts sorted by `date_modified`, for people who may need a call. |
+| `crm_followup_queue` | Lists unconverted leads and contacts sorted by `date_modified`. |
 | `crm_stale_leads` | Lists leads not Converted whose `date_modified` is older than N days. Default 14. |
 | `crm_case_aging` | Lists cases whose state is not Closed and `date_entered` is older than N days. Default 7. |
-| `crm_run_report` | Runs one saved SuiteCRM report by id and returns rows. Get the id from `crm_list_reports` first. |
+| `crm_run_report` | Runs one saved SuiteCRM report by id and returns rows. |
 | `crm_get_note_attachment` | Downloads the file on one Notes record as base64. Max 2 MB. |
-| `crm_preview_template` | Fills an email template or raw subject and body with values from an optional parent record. Does not send. |
+| `crm_preview_template` | Fills an email template or raw subject and body. Does not send. |
+| `crm_list_relationships` | Lists link names on one module. |
+| `crm_list_email_templates` | Lists email templates with ids and subjects. |
+| `crm_list_pdf_templates` | Lists PDF templates with ids and module type. |
+| `crm_list_line_items` | Lists product lines on a Quote, Invoice, or Contract. |
+| `crm_get_document` | Downloads a Documents file as base64. Max 2 MB. |
+| `crm_export` | Exports up to 100 rows of one module as CSV text. |
+| `crm_list_invitees` | Lists users, contacts, and leads invited to a Meeting or Call. |
+| `crm_list_emails` | Lists recent Emails, optionally for one parent record. |
+| `crm_list_alerts` | Lists SuiteCRM alerts for the logged-in user. |
+| `crm_list_favorites` | Lists records the logged-in user has starred. |
+| `crm_list_security_groups` | Lists Security Suite groups with ids. |
+| `crm_list_campaign_log` | Lists campaign log rows for one Campaign id. |
+| `crm_audit_history` | Reads field-level change history for one record. |
+| `crm_record_footprint` | Returns one record plus related records across its links. |
+| `crm_list_saved_searches` / `crm_get_saved_search` / `crm_run_saved_search` | List, read, or run the current user's saved searches. |
+| `crm_fuzzy_duplicates` | Finds likely duplicates by normalized name, email, or phone. |
+| `crm_user_calendar` / `crm_team_availability` | One user's calendar, or busy times for several users. |
+| `crm_list_document_revisions` | Lists revisions for one Documents record. |
+| `crm_list_surveys` / `crm_get_survey` / `crm_list_survey_responses` | Survey setup and answers. |
+| `crm_sla_breaches` | Open Cases older than N hours. Default 24. |
+| `crm_overdue_invoices` | Unpaid invoices whose due date is before today. |
+| `crm_contract_renewals` | Contracts ending within N days. Default 30. |
+| `crm_stalled_deals` / `crm_lost_deals` / `crm_forecast_changes` | Stalled deals, Closed Lost deals, and recent forecast field changes. |
+| `crm_deal_briefing` / `crm_meeting_briefing` | One opportunity or meeting with related records. |
+| `crm_missing_correspondence` / `crm_activity_coverage` | Records with no recent email, call, meeting, note, or other activity. |
+| `crm_incomplete_records` / `crm_validate_emails` / `crm_orphan_records` / `crm_quality_scorecard` | Missing fields, bad emails, orphan links, and a quality score. |
+| `crm_support_workload` | Open Cases counted by assigned user. |
+| `crm_project_progress` / `crm_project_portfolio` | One project's tasks, or the project list. |
+| `crm_campaign_response` / `crm_campaign_readiness` | Campaign log activity, and whether a campaign can launch. |
+| `crm_event_attendance` | Contacts, leads, and prospects linked to one FP event. |
+| `crm_export_report` | Runs a saved report and returns CSV text. |
+| `crm_list_drafts` | Email drafts this user can see. |
+| `crm_kb_search` | Knowledge Base articles matching text. |
+| `crm_product_margins` | Products with price, cost, and margin. |
+| `crm_reconcile_list` | Matches an external list of values against one CRM field. |
 
 ### Create tools, default on
 
@@ -233,72 +275,95 @@ These need the package and `allowRead`.
 | `crm_create` | Creates a record in one module from field attributes. |
 | `crm_log_call` | Creates a Call marked Held, outbound, starting now. Optional parent link. |
 | `crm_schedule_meeting` | Creates a Meeting marked Planned. Requires name and `date_start`. |
-| `crm_create_task` | Creates a Task marked Not Started, for a to-do or follow-up. |
+| `crm_create_task` | Creates a Task marked Not Started. |
 | `crm_create_note` | Creates a Note, optionally linked to a parent record. |
 | `crm_duplicate_record` | Copies one record in the same module. Does not copy related records. |
 | `crm_bulk_upsert` | Creates or updates up to 100 records in one module. Visible if create or update is on. |
-| `crm_generate_pdf` | Renders a PDF template for Quotes, Invoices, Contracts, Accounts, Contacts, or Leads and saves a Document. Needs the package. Does not email. |
+| `crm_generate_pdf` | Renders a PDF for Quotes, Invoices, Contracts, Accounts, Contacts, or Leads and saves a Document. Needs the package. |
+| `crm_import` | Creates up to 100 records from CSV text. First row must be SuiteCRM field names. Needs the package. |
+| `crm_save_report` | Creates or updates a saved report. Needs the package. |
 
 ### Update tools, default on
 
 | Tool | Purpose |
 |---|---|
 | `crm_update` | Patches fields on an existing record by module and id. |
-| `crm_link` | Relates two existing records, such as attaching a contact to an account. |
-| `crm_unlink` | Removes a relationship between two records. Does not delete either record. |
-| `crm_assign` | Sets `assigned_user_id` on one record. Get the user id from `crm_list_users` first. |
+| `crm_link` / `crm_unlink` | Relates or unrelates two existing records. |
+| `crm_assign` | Sets `assigned_user_id` on one record. |
 | `crm_close_task` | Marks one Task Completed by id. |
 | `crm_update_opportunity_stage` | Sets `sales_stage` on one Opportunity. |
-| `crm_add_case_update` | Adds a note on a Case as a case update. |
-| `crm_close_case` | Sets one Case state and status to Closed. |
+| `crm_add_case_update` / `crm_close_case` | Adds a case note, or closes the case. |
 | `crm_convert_lead` | Converts a Lead into an Account and Contact, and optionally an Opportunity. Needs the package. |
-| `crm_quote_to_invoice` | Converts one AOS quote into an invoice, copying line items. Needs the package. |
-| `crm_set_note_attachment` | Uploads a base64 file onto an existing Notes record. Max 2 MB. Needs the package. |
+| `crm_quote_to_invoice` / `crm_quote_to_contract` | Converts one AOS quote into an invoice or contract. Needs the package. |
+| `crm_set_note_attachment` | Uploads a base64 file onto an existing Notes record. Max 2 MB. |
+| `crm_save_line_items` | Replaces product lines on a Quote, Invoice, or Contract. |
+| `crm_set_document` | Uploads a base64 file as a Document. Max 2 MB. |
+| `crm_mass_update` | Sets the same fields on up to 100 records. |
+| `crm_merge_records` | Merges duplicates into a primary id and deletes the others. |
+| `crm_convert_target` | Converts a Prospect into a Contact. |
+| `crm_add_to_target_list` / `crm_add_campaign_list` / `crm_add_report_to_target_list` | Campaign list membership. |
+| `crm_add_invitee` / `crm_reschedule` | Meeting or call invitees, or a new start time. |
+| `crm_mark_alert_read` / `crm_set_favorite` | Marks an alert read, or stars a record. |
+| `crm_add_to_security_group` | Adds one record to a Security Suite group. |
+| `crm_save_saved_search` | Creates or updates a saved search. |
+| `crm_save_survey` / `crm_save_survey_question` | Creates or updates a survey or question. |
+| `crm_archive_records` | Sets an archive or inactive field. Does not delete. |
+| `crm_create_recurring_tasks` | Creates a series of Tasks spaced by `interval_days`. |
+| `crm_restore_links` | Fills a missing relate id from an existing relationship. |
+| `crm_share_document` | Links a Document to a related record. Does not email the file. |
+| `crm_propose_cleanup` | Proposes or applies phone, email, or name cleanup. |
 
 ### Off until the matching flag is on
 
 | Tool | Flag | Purpose |
 |---|---|---|
 | `crm_delete` | `allowDelete` | Deletes one record by module and id. |
-| `crm_send_email` | `allowSend` | Sends email through system SMTP or `outbound_account_id`. Can use a template, parent record, and document attachment. Needs the package. |
+| `crm_send_email` | `allowSend` | Sends email through system SMTP or `outbound_account_id`. Needs the package. |
 | `crm_email_pdf` | `allowSend` and `allowCreate` | Generates a PDF, saves it as a Document, and emails it. Needs the package. |
+| `crm_send_invites` | `allowSend` | Sends meeting or call invitations. Needs the package. |
+| `crm_queue_campaign` | `allowSend` | Queues a campaign's marketing emails for scheduler delivery. Needs the package. |
 
 ### Admin tools
 
-These need the package, `allowAdmin`, and an admin API user.
+These need the package, `allowAdmin`, and an admin API user. There are 78 admin tools.
 
 | Tool | Purpose |
 |---|---|
-| `crm_list_email_templates` | Lists email templates with ids. |
-| `crm_save_email_template` | Creates or updates an email template: name, subject, body, body_html. Does not send. |
-| `crm_list_pdf_templates` | Lists PDF templates with ids and module type, to find `template_id` before PDF generate or email. |
-| `crm_save_pdf_template` | Creates or updates a PDF template for a module type. Does not generate a PDF. |
-| `crm_get_smtp` | Reads system outbound SMTP settings without the password. |
-| `crm_set_smtp` | Changes system SMTP host, port, auth, from name, and from address. Also syncs the system outbound account used by send. |
-| `crm_list_inbound_mailboxes` | Lists inbound email mailboxes. |
-| `crm_save_inbound_mailbox` | Creates or updates an inbound mailbox: server, user, port, protocol. |
-| `crm_list_outbound_accounts` | Lists outbound email accounts, including user SMTP accounts, to find `outbound_account_id`. |
-| `crm_save_outbound_account` | Creates or updates a user or system outbound email account and its SMTP settings. |
-| `crm_list_dropdowns` | Lists dropdown lists, or one list by name, for admin dropdown setup. |
-| `crm_save_dropdown` | Creates or replaces a dropdown list's values. |
-| `crm_set_field_label` | Changes a field's display label in a module language file. |
-| `crm_add_field` | Adds a custom field to a module. |
-| `crm_get_layout` | Reads a module layout for list, edit, detail, or search. |
-| `crm_save_layout` | Saves a module layout for one view. |
-| `crm_rename_module` | Changes a module's display label in the UI. Does not rename the module key. |
-| `crm_configure_tabs` | Sets which modules appear as top tabs, in order. |
-| `crm_list_workflows` | Lists workflows with ids and status. |
-| `crm_save_workflow` | Creates or updates a workflow: name, module, run-on, status. |
-| `crm_list_schedulers` | Lists schedulers with ids and status. |
-| `crm_save_scheduler` | Updates a scheduler by id, such as Active or Inactive. |
-| `crm_list_currencies` | Lists currencies with ISO codes and rates. |
-| `crm_save_currency` | Creates or updates a currency: name, ISO code, symbol, conversion rate, status. |
-| `crm_get_locale` | Reads default language, date format, time format, and currency. |
-| `crm_set_locale` | Changes default language, date format, time format, or currency. |
-| `crm_get_business_hours` | Reads business-hours settings. |
-| `crm_set_business_hours` | Changes business-hours settings. |
-
-With default flags and the package installed, 56 tools are visible. Delete, send, and the 28 admin tools stay hidden until their flags are on.
+| `crm_save_email_template` / `crm_save_pdf_template` | Create or update email or PDF templates. |
+| `crm_save_user` | Create or update a SuiteCRM user. Password is write-only. |
+| `crm_list_roles` / `crm_save_role` / `crm_assign_role` | List, create, or assign ACL roles. |
+| `crm_get_role_permissions` / `crm_save_role_permissions` | Read or set module action access on a role. |
+| `crm_get_smtp` / `crm_set_smtp` | Read or change system SMTP. Password is write-only. |
+| `crm_list_inbound_mailboxes` / `crm_save_inbound_mailbox` | Inbound mailbox setup. |
+| `crm_list_outbound_accounts` / `crm_save_outbound_account` | Outbound email accounts. |
+| `crm_list_dropdowns` / `crm_save_dropdown` / `crm_save_dependent_dropdown` | Dropdown lists and parent-child maps. |
+| `crm_set_field_label` / `crm_add_field` / `crm_update_field` | Field labels, new custom fields, and field flags. |
+| `crm_get_layout` / `crm_save_layout` | List, edit, detail, or search layouts. |
+| `crm_get_subpanel` / `crm_save_subpanel` | Subpanel setup. |
+| `crm_rename_module` / `crm_configure_tabs` | Module display label and top tabs. Does not create a module. |
+| `crm_save_relationship` | Relate two existing modules. Does not create modules. |
+| `crm_save_detail_button` | Add a Detail View button. |
+| `crm_list_workflows` / `crm_get_workflow` / `crm_save_workflow` / `crm_save_workflow_full` | Workflows, including conditions and actions. |
+| `crm_list_schedulers` / `crm_save_scheduler` / `crm_create_scheduler` / `crm_list_scheduler_jobs` | Scheduler jobs and recent `job_queue` rows. |
+| `crm_list_currencies` / `crm_save_currency` | Currencies and rates. |
+| `crm_get_locale` / `crm_set_locale` | Language, date format, time format, currency. |
+| `crm_get_business_hours` / `crm_set_business_hours` | Business hours. |
+| `crm_studio_impact` / `crm_field_dependencies` | Custom fields, files, hooks, and field dependencies. |
+| `crm_list_logic_hooks` / `crm_save_logic_hook` / `crm_remove_logic_hook` / `crm_troubleshoot_logic_hook` / `crm_package_logic_hook` | Logic Hook list, deploy, remove, and check. Saving a hook writes PHP. |
+| `crm_get_password_settings` / `crm_set_password_settings` | Password policy. |
+| `crm_save_security_group` / `crm_add_user_to_security_group` / `crm_visibility_audit` | Security groups and record visibility. |
+| `crm_get_system_settings` / `crm_set_system_settings` | Theme, language, list page size. |
+| `crm_get_calendar_sync` / `crm_set_calendar_sync` | Calendar sync preferences. |
+| `crm_list_connectors` / `crm_list_oauth_clients` | Connector sources and OAuth2 clients without secrets. |
+| `crm_list_user_status` | Users with status, admin flag, and last tracker activity. |
+| `crm_scheduler_health` / `crm_read_logs` / `crm_incident_summary` | Scheduler health, redacted logs, and a combined incident summary. |
+| `crm_app_config` / `crm_upgrade_assessment` / `crm_storage_usage` | Version, PHP, DB name, writable folders, upgrade checks, folder sizes. |
+| `crm_list_extensions` / `crm_custom_code_registry` / `crm_config_snapshot` | Installed packages, custom PHP, and a config snapshot. |
+| `crm_repair_rebuild` | Preview or run Repair and Rebuild. Needs `execute` true after the preview. |
+| `crm_list_backups` / `crm_create_backup` | Custom-folder backup zips. Does not dump the database. |
+| `crm_deployment_plan` | Custom code, snapshot, backups, and deploy steps. |
+| `crm_list_dashlets` / `crm_save_dashboard` / `crm_add_dashlet` | Home dashlets. |
+| `crm_schedule_report` | Scheduled report email job. |
 
 ## Install
 
@@ -411,6 +476,8 @@ Optional check: `npm run stdio` sits idle with no output. That is normal for a s
 
 If this repo is the opened folder, `.cursor/mcp.json` can use `${workspaceFolder}/server/start.mjs`.
 
+To turn on delete, admin, or send for a local Cursor session, add them under `env` in that MCP block, then reload.
+
 ### VS Code
 
 VS Code uses `servers` and `"type": "stdio"` in `.vscode/mcp.json`:
@@ -449,10 +516,10 @@ List the tools from the suitecrm MCP.
 Or:
 
 ```
-Call crm_whoami and crm_server_info.
+Call crm_whoami, crm_server_info, and crm_instance_health.
 ```
 
-You should see `crm_whoami`, `crm_search`, and `crm_server_info`. Package tools stay hidden until the Module Loader package is installed.
+You should see `crm_whoami`, `crm_search`, and `crm_server_info`. Package tools stay hidden until the Module Loader package is installed. `crm_instance_health` needs the package.
 
 ### Optional HTTP client
 
@@ -493,13 +560,14 @@ Each MCP token maps to one SuiteCRM login. The server keeps a separate OAuth ses
 
 ## How to use it
 
-Ask in plain language. The client should call `crm_server_info` when a tool might be hidden, then use the matching tool.
+Ask in plain language. The client should call `crm_server_info` when a tool might be hidden, `crm_instance_health` when the CRM or host may be unhealthy, then use the matching tool.
 
 Useful starting tools:
 
 | Ask | Tool |
 |---|---|
 | What is connected, which flags are on | `crm_server_info` |
+| Is SuiteCRM, PHP, the database, disk, or scheduler healthy | `crm_instance_health` |
 | Which CRM user is this | `crm_whoami` |
 | Which modules exist | `crm_list_modules` |
 | Field names on a module | `crm_get_fields` or `crm_find_fields` |
@@ -512,11 +580,13 @@ Useful starting tools:
 
 ## Modules
 
-The MCP discovers modules from SuiteCRM V8 `/meta/modules` for the current API user. A custom module appears after it is deployed and that user can see it. `crm_list_modules` shows the current list.
+The MCP discovers modules from SuiteCRM V8 `/meta/modules` for the current API user. With the package installed, it also adds modules that V8 tabs hide, if that user can list or view them. A custom module appears after it is deployed and that user can see it. `crm_list_modules` shows the current list.
 
 These names stay blocked for generic record tools: Administration, ACL, ACLActions, ACLRoles, Configurator, OAuth2Clients, OAuth2Tokens, OAuthKeys, OAuthTokens, UpgradeWizard, ModuleBuilder, Studio, Dropdown, DynamicFields, SchedulersJobs, Trackers, UserPreferences, EAPM, Users, Employees.
 
-`crm_list_users` can still return id, name, and user_name so a record can be assigned.
+`crm_list_users` can still return id, name, and user_name so a record can be assigned. User create and edit go through `crm_save_user` when admin is on.
+
+Module Builder stays blocked. Deploy a custom module first, then use it through the discovered module list.
 
 ## Querying without SQL
 
@@ -530,13 +600,21 @@ Use `crm_search`, job tools, saved reports, or `crm_query` with JSON filters.
 
 `crm_query` accepts a module, fields, nested `and` / `or` filters, one relationship hop, `groupBy`, and aggregations (`count`, `sum`, `avg`, `min`, `max`). It is read-only, honors ACL, keeps `deleted = 0`, drops sensitive fields, and caps results at 100 rows. Filter depth max is 3.
 
-SQL, JDBC, and v4.1 `WHERE` strings are rejected. That is deliberate. See [SECURITY.md](SECURITY.md).
+SQL, JDBC, and v4.1 `WHERE` strings are rejected. See [SECURITY.md](SECURITY.md).
 
-## Calendar and attachments
+## Import, export, calendar, and attachments
 
-`crm_calendar` needs `start` and `end` datetime strings. It returns meetings and calls whose `date_start` falls in that window.
+`crm_import` takes CSV text in `csv`. The first row must be SuiteCRM field names such as `name,email1`. File paths are rejected. Import creates up to 100 records and ignores an `id` column.
 
-Note attachments need the package. Download and upload are capped at 2 MB. Upload uses base64 and rejects extensions listed in SuiteCRM `upload_badext`.
+`crm_export` returns up to 100 rows as CSV text.
+
+`crm_calendar` needs `start` and `end` datetime strings. It returns meetings, calls, and tasks in that window.
+
+Note attachments and Documents need the package. Download and upload are capped at 2 MB. Upload uses base64 and rejects extensions listed in SuiteCRM `upload_badext`.
+
+## Campaigns
+
+Campaign setup uses several tools. Create the Campaign and ProspectLists with `crm_create`, add members with `crm_add_to_target_list`, attach the list with `crm_add_campaign_list`, check `crm_campaign_readiness`, then `crm_queue_campaign` when send is on.
 
 ## MCP Registry
 
@@ -551,11 +629,15 @@ cd suitecrm-mcp/server
 npm test
 ```
 
-Run that after changing tools, auth, flags, the stdio entry, or register. The stdio test starts `start.mjs` from a temporary folder and checks `initialize` plus `tools/list`.
+Run that after changing tools, auth, flags, the stdio entry, or register. The description test checks that every tool has a unique routing description of at least 80 characters. The stdio test starts `start.mjs` from a temporary folder and checks `initialize` plus `tools/list`.
 
 ## Limits
 
 - SuiteCRM 8 package install and the full live tool suite are still unproven.
+- Module Builder stays blocked. Use modules that already exist on the CRM.
+- Import and export are capped at 100 rows. Import is create-only CSV text.
+- PDF generation covers Quotes, Invoices, Contracts, Accounts, Contacts, and Leads.
+- Backup zips the `custom` folder. Database dump and restore stay outside this MCP.
 - `users.json` stores CRM passwords in plain text.
 - Sessions and rate-limit counters live in process memory. A restart clears them.
 - Stdio uses the `.env` SuiteCRM user. Per-user `users.json` mapping is for the HTTP gateway.
