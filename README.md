@@ -620,7 +620,7 @@ Campaign setup uses several tools. Create the Campaign and ProspectLists with `c
 
 Listed on the [official MCP Registry](https://registry.modelcontextprotocol.io/) as `io.github.zahidabbbasalibaig/suitecrm-mcp`.
 
-The registry entry points at the GitHub release `.mcpb` bundle. Clone install with `npm run register` still works.
+The registry entry points at the GitHub release `.mcpb` bundle for version 1.2.0. Clone install with `npm run register` still works. The same release also carries `suitecrm7.zip` and `suitecrm8.zip`.
 
 ## Tests
 
